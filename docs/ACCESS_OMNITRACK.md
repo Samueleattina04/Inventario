@@ -36,8 +36,10 @@ Dopo aver trovato il prodotto o l'ingrediente, l'app cerca il lotto OMNI nella t
 | Campo cercato | Campo letto |
 |---|---|
 | `Lotto entrata` = lotto scansionato | `Codice lotto fornitore` = lotto Esolver |
+| | `CodArtEsolver` = codice articolo Esolver |
 
 - **Se lo trova** (e `Codice lotto fornitore` non è vuoto): il lotto OMNI è confermato (`lot_match = true`) e il lotto Esolver viene salvato nella registrazione, campo `esolver_lot`, **in aggiunta** al lotto OMNI.
+- Se `CodArtEsolver` è compilato, anche il codice articolo Esolver viene salvato, nel campo `esolver_article_code`, in aggiunta al codice OMNI.
 - **Se non lo trova:** l'app controlla solo che esista il prodotto o l'ingrediente indicato dal numero iniziale. Il record ha `lot_match = false` e l'operatore vede l'avviso "lotto diverso".
 - Access resta in **sola lettura**: l'app non scrive mai nel database OmniTrack.
 
@@ -88,6 +90,7 @@ Dalla schermata di scansione l'operatore può cercare un articolo a mano (minimo
 - Nel confronto con Esolver il suo codice va nella colonna **"Articolo OMNI"**, non in "Articolo Esolver".
 - La riga viene abbinata alla giacenza Esolver solo se `CodGestionale` coincide con il codice articolo di Esolver, a parità di magazzino. Altrimenti risulta **"Solo Conta"**.
 - Se il record ha il **lotto Esolver** (da `T_linkfattlotti`), il confronto e il file CSV di rettifica usano quel lotto al posto del lotto OMNI.
+- Se il record ha il **codice articolo Esolver** (`CodArtEsolver`), la riga viene abbinata alla giacenza Esolver con quel codice: va in "Articolo Esolver", il codice OMNI resta in "Articolo OMNI", e il CSV usa il codice Esolver.
 
 ---
 

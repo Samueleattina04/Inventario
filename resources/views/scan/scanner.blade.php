@@ -271,6 +271,7 @@ function goToArticle(data, clientExpiry = '') {
         um:           data.um,
         lot:          data.lot,
         esolver_lot:  data.esolver_lot || '',
+        esolver_article_code: data.esolver_article_code || '',
         expiry_date:  data.expiry_date || clientExpiry,
         db_source:    data.source,
         lot_match:    data.lot_match ? '1' : '0',

@@ -48,6 +48,12 @@
                         <th class="text-muted" style="width:40%">Codice</th>
                         <td><code>{{ $record->article_code }}</code></td>
                     </tr>
+                    @if($record->esolver_article_code)
+                    <tr>
+                        <th class="text-muted">Codice Esolver</th>
+                        <td><code>{{ $record->esolver_article_code }}</code> <small class="text-muted">(da OmniTrack)</small></td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Descrizione</th>
                         <td>{{ $record->description ?: '—' }}</td>

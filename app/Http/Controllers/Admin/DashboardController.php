@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Inventory;
 use App\Models\InventoryRecord;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -31,7 +32,12 @@ class DashboardController extends Controller
             ->limit(20)
             ->get();
 
+        $inventories = Inventory::withCount(['records' => fn($q) => $q->where('hidden', false)])
+            ->orderByDesc('started_at')->orderByDesc('id')
+            ->get();
+
         return view('admin.dashboard', compact(
+            'inventories',
             'todayCount',
             'totalCount',
             'activeOperators',

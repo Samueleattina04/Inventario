@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToInventory;
 use Illuminate\Database\Eloquent\Model;
 
 class InventoryRecord extends Model
 {
+    use BelongsToInventory;
+
     protected $fillable = [
-        'user_id', 'warehouse_id', 'area_id',
-        'article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
+        'inventory_id', 'user_id', 'warehouse_id', 'area_id',
+        'article_code', 'esolver_article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
         'quantity', 'db_source',
         'sample_count', 'sample_weight', 'total_weight', 'tare',
         'notes', 'hidden', 'rettified',

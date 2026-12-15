@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ArticleCategory;
 use App\Models\EsolverDetail;
+use App\Models\Inventory;
 use App\Models\InventoryRecord;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
@@ -53,11 +54,14 @@ class EsolverDetailController extends Controller
             ->groupBy(fn($r) => $r->mag . '||' . $r->article_code);
 
         // --- Counts: keep per lot for visibility ---
-        // An OMNI lot with a known Esolver lot (T_linkfattlotti) is compared and exported under the Esolver lot
+        // An OMNI lot with a known Esolver lot / article code (T_linkfattlotti) is compared and
+        // exported under the Esolver values; omni_code keeps the code the operator recorded
         $lotExpr     = "COALESCE(NULLIF(esolver_lot, ''), lot)";
+        $artExpr     = "COALESCE(NULLIF(esolver_article_code, ''), article_code)";
         $countsQuery = InventoryRecord::where('hidden', false)
-            ->selectRaw("warehouse_id, article_code, {$lotExpr} as lot, MAX(description) as description, SUM(quantity) as count_qty, MAX(db_source) as db_source")
-            ->groupBy('warehouse_id', 'article_code')
+            ->selectRaw("warehouse_id, {$artExpr} as article_code, MAX(article_code) as omni_code, {$lotExpr} as lot, MAX(description) as description, SUM(quantity) as count_qty, MAX(db_source) as db_source")
+            ->groupBy('warehouse_id')
+            ->groupByRaw($artExpr)
             ->groupByRaw($lotExpr);
 
         if (!$allMags) {
@@ -102,10 +106,12 @@ class EsolverDetailController extends Controller
                 foreach ($cLots as $cRow) {
                     $countQty       = (float) $cRow->count_qty;
                     $foundInEsolver = str_starts_with($cRow->db_source ?? '', 'sqlsrv');
+                    $mappedCode     = $cRow->omni_code !== null && $cRow->omni_code !== $cRow->article_code;
 
-                    // SQL → code in Articolo Esolver only; ACCESS/N/T → code in Articolo OMNI only
-                    $esolverArticle = $foundInEsolver ? $cRow->article_code : ($e ? $e->article_code : '');
-                    $omniArticle    = $foundInEsolver ? '' : $cRow->article_code;
+                    // SQL → code in Articolo Esolver only; ACCESS/N/T → code in Articolo OMNI only.
+                    // ACCESS with CodArtEsolver → Esolver code in Articolo Esolver, OMNI code in Articolo OMNI.
+                    $esolverArticle = ($foundInEsolver || $mappedCode) ? $cRow->article_code : ($e ? $e->article_code : '');
+                    $omniArticle    = $foundInEsolver ? '' : ($mappedCode ? $cRow->omni_code : $cRow->article_code);
 
                     $rows->push((object) [
                         'mag'            => $mag,
@@ -475,10 +481,12 @@ class EsolverDetailController extends Controller
             ];
         }
 
-        EsolverDetail::truncate();
+        // Replace only the data of the inventory being viewed
+        $inventoryId = Inventory::currentId();
+        EsolverDetail::query()->delete();
 
         foreach (array_chunk($data, 500) as $chunk) {
-            EsolverDetail::insert($chunk);
+            EsolverDetail::insert(array_map(fn($r) => $r + ['inventory_id' => $inventoryId], $chunk));
         }
 
         return back()->with('success', 'Importati ' . count($data) . ' righe dal file Esolver APP.');

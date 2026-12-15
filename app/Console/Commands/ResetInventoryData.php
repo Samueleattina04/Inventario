@@ -10,19 +10,19 @@ use Illuminate\Console\Command;
 class ResetInventoryData extends Command
 {
     protected $signature = 'inventory:reset {--force : Skip confirmation}';
-    protected $description = 'Delete all inventory records, activity logs and non-admin users';
+    protected $description = 'Delete all inventory records and activity logs (of every inventory) and non-admin users';
 
     public function handle(): int
     {
         if (! $this->option('force')) {
-            if (! $this->confirm('Questo eliminerà TUTTE le registrazioni, i log e gli utenti non-admin. Continuare?')) {
+            if (! $this->confirm('Questo eliminerà TUTTE le registrazioni e i log di TUTTI gli inventari, e gli utenti non-admin. Continuare?')) {
                 $this->info('Operazione annullata.');
                 return self::SUCCESS;
             }
         }
 
-        $records = InventoryRecord::count();
-        $logs    = ActivityLog::count();
+        $records = InventoryRecord::withoutGlobalScope('inventory')->count();
+        $logs    = ActivityLog::withoutGlobalScope('inventory')->count();
         $users   = User::where('role', '!=', 'admin')->count();
 
         ActivityLog::truncate();

@@ -28,6 +28,11 @@
         <span class="navbar-brand mb-0 h1"><i class="bi bi-box-seam me-2"></i>Inventario</span>
         <div class="d-flex align-items-center gap-2">
             @auth
+                @if($activeInventory)
+                    <span class="location-badge text-white d-none d-md-inline" title="Inventario in corso">
+                        <i class="bi bi-journal-check"></i> {{ $activeInventory->name }}
+                    </span>
+                @endif
                 @if(session('warehouse_name'))
                     <span class="location-badge text-white d-none d-sm-inline">
                         <i class="bi bi-geo-alt-fill"></i>

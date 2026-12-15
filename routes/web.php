@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\RettificaController;
 use App\Http\Controllers\Admin\EsolverReferenceController;
 use App\Http\Controllers\Admin\EsolverDetailController;
+use App\Http\Controllers\Admin\InventorySessionController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login');
@@ -24,6 +25,10 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 Route::middleware(['auth', 'viewer'])->prefix('viewer')->name('viewer.')->group(function () {
     Route::get('/', [ViewerController::class, 'index'])->name('index');
 });
+
+// Choose which inventory the admin / viewer pages show (role checked in the controller)
+Route::post('/inventari/{inventory}/visualizza', [InventorySessionController::class, 'view'])
+    ->middleware('auth')->name('inventories.view');
 
 // Operator routes
 Route::middleware('auth')->group(function () {
@@ -58,6 +63,10 @@ Route::middleware(['auth', 'admin_or_backoffice'])->prefix('admin')->name('admin
 
 // Admin-only routes
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::post('/inventari',                       [InventorySessionController::class, 'store'])->name('inventories.store');
+    Route::put('/inventari/{inventory}',            [InventorySessionController::class, 'update'])->name('inventories.update');
+    Route::post('/inventari/{inventory}/attiva',    [InventorySessionController::class, 'activate'])->name('inventories.activate');
+
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
     Route::resource('warehouses', WarehouseController::class);

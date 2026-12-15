@@ -18,15 +18,25 @@
 
 <div class="topbar d-flex align-items-center justify-content-between">
     <span class="fw-bold fs-5"><i class="bi bi-box-seam me-2"></i>Inventario — Consultazione</span>
-    <form method="POST" action="{{ route('logout') }}">
-        @csrf
-        <button type="submit" class="btn btn-sm btn-outline-light">
-            <i class="bi bi-box-arrow-right me-1"></i>Esci
-        </button>
-    </form>
+    <div class="d-flex align-items-center gap-2">
+        @include('partials.inventory-switcher', ['dark' => true])
+        <form method="POST" action="{{ route('logout') }}" class="m-0">
+            @csrf
+            <button type="submit" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-box-arrow-right me-1"></i>Esci
+            </button>
+        </form>
+    </div>
 </div>
 
 <div class="container-fluid p-3 p-md-4">
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show py-2" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+    @include('partials.inventory-banner')
 
     {{-- Search --}}
     <div class="card border-0 shadow-sm mb-4">

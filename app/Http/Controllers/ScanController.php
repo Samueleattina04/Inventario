@@ -95,7 +95,8 @@ class ScanController extends Controller
         $areaId = session('area_id');
         $area   = $areaId ? Area::findOrFail($areaId) : null;
 
-        $umList = \App\Models\InventoryRecord::whereNotNull('um')
+        // UM suggestions from every inventory, so a new inventory starts with the full list
+        $umList = \App\Models\InventoryRecord::withoutGlobalScope('inventory')->whereNotNull('um')
             ->where('um', '!=', '')
             ->distinct()
             ->orderBy('um')
@@ -108,6 +109,7 @@ class ScanController extends Controller
             'um'            => $request->query('um', ''),
             'lot'           => $request->query('lot', ''),
             'esolver_lot'   => $request->query('esolver_lot', ''),
+            'esolver_article_code' => $request->query('esolver_article_code', ''),
             'expiry_date'   => $request->query('expiry_date', ''),
             'db_source'     => $request->query('db_source', 'not_found'),
             'lot_match'     => filter_var($request->query('lot_match', 'false'), FILTER_VALIDATE_BOOLEAN),
@@ -142,6 +144,7 @@ class ScanController extends Controller
             'um'           => 'nullable|string|max:50',
             'lot'          => 'nullable|string|max:255',
             'esolver_lot'  => 'nullable|string|max:255',
+            'esolver_article_code' => 'nullable|string|max:255',
             'expiry_date'  => 'nullable|date',
             'quantity'     => 'required|numeric|min:0',
             'db_source'    => 'nullable|string|max:50',
@@ -170,6 +173,7 @@ class ScanController extends Controller
             'um'           => $request->um,
             'lot'          => $request->lot,
             'esolver_lot'  => $request->esolver_lot ?: null,
+            'esolver_article_code' => $request->esolver_article_code ?: null,
             'expiry_date'  => $request->expiry_date ?: null,
             'quantity'     => InventoryRecord::normalizeQuantity($request->quantity, $request->um, $request->filled('sample_count')),
             'db_source'    => $request->db_source ?? 'not_found',

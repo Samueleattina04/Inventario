@@ -167,9 +167,13 @@
                     @yield('breadcrumb')
                 </ol>
             </nav>
+            <div class="ms-auto">
+                @include('partials.inventory-switcher')
+            </div>
         </div>
 
         <div class="p-3 p-md-4">
+            @include('partials.inventory-banner')
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}

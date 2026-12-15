@@ -93,6 +93,7 @@ class InventoryController extends Controller
             'um'           => 'nullable|string|max:50',
             'lot'          => 'nullable|string|max:255',
             'esolver_lot'  => 'nullable|string|max:255',
+            'esolver_article_code' => 'nullable|string|max:255',
             'expiry_date'  => 'nullable|date',
             'quantity'     => 'required|numeric|min:0',
             'sample_count' => 'nullable|integer|min:1',
@@ -110,7 +111,7 @@ class InventoryController extends Controller
         ]);
 
         $fields = ['warehouse_id', 'area_id', 'article_code', 'description', 'um',
-                   'lot', 'esolver_lot', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
+                   'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
                    'total_weight', 'tare', 'notes'];
 
         // Allow changing db_source only when record was not_found
@@ -218,7 +219,8 @@ class InventoryController extends Controller
     {
         abort_unless(auth()->user()->isAdmin(), 403);
         $filters  = $request->only(['date_from', 'time_from', 'date_to', 'time_to', 'warehouse_id', 'area_id', 'user_id', 'source', 'search', 'um']);
-        $filename = 'inventario_' . now()->format('Ymd_His') . '.xlsx';
+        $inventory = \App\Models\Inventory::current();
+        $filename  = \Illuminate\Support\Str::slug($inventory?->name ?: 'inventario', '_') . '_' . now()->format('Ymd_His') . '.xlsx';
         return Excel::download(new InventoryExport($filters), $filename);
     }
 
@@ -257,6 +259,7 @@ class InventoryController extends Controller
                 $q->where('article_code', 'like', "%{$search}%")
                   ->orWhere('lot', 'like', "%{$search}%")
                   ->orWhere('esolver_lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_article_code', 'like', "%{$search}%")
                   ->orWhere('id', is_numeric($search) ? $search : null);
             });
         }

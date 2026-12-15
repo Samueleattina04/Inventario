@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToInventory;
 use Illuminate\Database\Eloquent\Model;
 
 class ActivityLog extends Model
 {
-    protected $fillable = ['user_id', 'action', 'subject_type', 'subject_id', 'old_values', 'new_values', 'description'];
+    use BelongsToInventory;
+
+    protected $fillable = ['inventory_id', 'user_id', 'action', 'subject_type', 'subject_id', 'old_values', 'new_values', 'description'];
 
     protected $casts = ['old_values' => 'array', 'new_values' => 'array'];
 

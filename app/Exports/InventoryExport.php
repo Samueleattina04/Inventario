@@ -44,7 +44,8 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $query->where(function ($q) use ($search) {
                 $q->where('article_code', 'like', "%{$search}%")
                   ->orWhere('lot', 'like', "%{$search}%")
-                  ->orWhere('esolver_lot', 'like', "%{$search}%");
+                  ->orWhere('esolver_lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_article_code', 'like', "%{$search}%");
             });
         }
         if (! empty($this->filters['source'])) {
@@ -70,6 +71,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             'Magazzino',
             'Area',
             'Codice Articolo',
+            'Codice Esolver',
             'Descrizione',
             'UM',
             'Lotto',
@@ -94,6 +96,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $record->warehouse?->name ?? '',
             $record->area?->name ?? '',
             $record->article_code,
+            $record->esolver_article_code ?? '',
             $record->description,
             $record->um ?? '',
             $record->lot ?? '',

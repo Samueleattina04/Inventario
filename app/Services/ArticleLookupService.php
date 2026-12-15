@@ -313,22 +313,31 @@ class ArticleLookupService
     /**
      * OMNI lot → Esolver lot: OmniTrack records each goods-in lot in T_linkfattlotti, with the
      * OMNI lot in [Lotto entrata] and the supplier / Esolver lot in [Codice lotto fornitore].
-     * When found, the OMNI lot is confirmed and the Esolver lot is stored with the record.
+     * When found, the OMNI lot is confirmed and the Esolver lot (and [CodArtEsolver], the Esolver
+     * article code, when filled) is stored with the record.
      */
     private function withEsolverLot(array $result): array
     {
-        $result['esolver_lot'] = null;
+        $result['esolver_lot']          = null;
+        $result['esolver_article_code'] = null;
         try {
             $stmt = $this->accessPdo()->prepare(
-                'SELECT [Codice lotto fornitore] FROM [T_linkfattlotti]
-                 WHERE [Lotto entrata] = ? AND [Codice lotto fornitore] IS NOT NULL'
+                'SELECT [Codice lotto fornitore], [CodArtEsolver] FROM [T_linkfattlotti]
+                 WHERE [Lotto entrata] = ? AND ([Codice lotto fornitore] IS NOT NULL OR [CodArtEsolver] IS NOT NULL)'
             );
             $stmt->execute([$result['lot']]);
-            $value = $stmt->fetchColumn();
 
-            if ($value !== false && trim((string) $value) !== '') {
-                $result['esolver_lot'] = trim(mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8, Windows-1252'));
-                $result['lot_match']   = true;
+            $clean = fn($v) => trim(mb_convert_encoding((string) $v, 'UTF-8', 'UTF-8, Windows-1252'));
+            foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$lot, $codArt]) {
+                $lot    = $clean($lot);
+                $codArt = $clean($codArt);
+                if ($result['esolver_lot'] === null && $lot !== '') {
+                    $result['esolver_lot'] = $lot;
+                    $result['lot_match']   = true;
+                }
+                if ($result['esolver_article_code'] === null && $codArt !== '') {
+                    $result['esolver_article_code'] = $codArt;
+                }
             }
         } catch (Throwable $e) {
             Log::error('Access T_linkfattlotti lookup error', ['lot' => $result['lot'], 'error' => $e->getMessage()]);
