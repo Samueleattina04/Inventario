@@ -273,7 +273,7 @@ class ArticleLookupService
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($row) {
-                    return [
+                    return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
                         'article_code' => $row['CodGestionale'] ?? $id,
@@ -281,7 +281,7 @@ class ArticleLookupService
                         'um'           => $this->resolveUm($row['UM']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
-                    ];
+                    ]);
                 }
             } elseif ($type === 'prodotto') {
                 $stmt = $pdo->prepare(
@@ -292,7 +292,7 @@ class ArticleLookupService
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($row) {
-                    return [
+                    return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
                         'article_code' => $row['CodGestionale'] ?: ($row['CodiceAziendale'] ?? $id),
@@ -300,7 +300,7 @@ class ArticleLookupService
                         'um'           => $this->resolveUm($row['unimis']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
-                    ];
+                    ]);
                 }
             }
         } catch (Throwable $e) {
@@ -308,6 +308,32 @@ class ArticleLookupService
         }
 
         return ['found' => false];
+    }
+
+    /**
+     * OMNI lot → Esolver lot: OmniTrack records each goods-in lot in T_linkfattlotti, with the
+     * OMNI lot in [Lotto entrata] and the supplier / Esolver lot in [Codice lotto fornitore].
+     * When found, the OMNI lot is confirmed and the Esolver lot is stored with the record.
+     */
+    private function withEsolverLot(array $result): array
+    {
+        $result['esolver_lot'] = null;
+        try {
+            $stmt = $this->accessPdo()->prepare(
+                'SELECT [Codice lotto fornitore] FROM [T_linkfattlotti]
+                 WHERE [Lotto entrata] = ? AND [Codice lotto fornitore] IS NOT NULL'
+            );
+            $stmt->execute([$result['lot']]);
+            $value = $stmt->fetchColumn();
+
+            if ($value !== false && trim((string) $value) !== '') {
+                $result['esolver_lot'] = trim(mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8, Windows-1252'));
+                $result['lot_match']   = true;
+            }
+        } catch (Throwable $e) {
+            Log::error('Access T_linkfattlotti lookup error', ['lot' => $result['lot'], 'error' => $e->getMessage()]);
+        }
+        return $result;
     }
 
     // ── QR helpers ────────────────────────────────────────────────────────────

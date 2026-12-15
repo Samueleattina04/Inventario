@@ -30,10 +30,16 @@ Un lotto senza `.` né `-`, o con una delle due parti vuota, non viene cercato s
 
 - **Origine del dato (`db_source`):** `access`.
 
-### ⚠️ Il lotto non viene verificato
-Su Access l'app **non controlla che il lotto esista**. Controlla solo che esista il prodotto o l'ingrediente indicato dal numero iniziale.
-- Questi record hanno `lot_match = false` e l'operatore vede l'avviso "lotto non verificato".
-- Di conseguenza un lotto inventato che inizia con un ID esistente, per esempio `5789.99999`, viene accettato.
+### Lotto Esolver da `T_linkfattlotti`
+Dopo aver trovato il prodotto o l'ingrediente, l'app cerca il lotto OMNI nella tabella `T_linkfattlotti`:
+
+| Campo cercato | Campo letto |
+|---|---|
+| `Lotto entrata` = lotto scansionato | `Codice lotto fornitore` = lotto Esolver |
+
+- **Se lo trova** (e `Codice lotto fornitore` non è vuoto): il lotto OMNI è confermato (`lot_match = true`) e il lotto Esolver viene salvato nella registrazione, campo `esolver_lot`, **in aggiunta** al lotto OMNI.
+- **Se non lo trova:** l'app controlla solo che esista il prodotto o l'ingrediente indicato dal numero iniziale. Il record ha `lot_match = false` e l'operatore vede l'avviso "lotto diverso".
+- Access resta in **sola lettura**: l'app non scrive mai nel database OmniTrack.
 
 ### Scadenza
 La scadenza **non viene letta da Access**. Arriva dal codice scansionato:
@@ -81,6 +87,7 @@ Dalla schermata di scansione l'operatore può cercare un articolo a mano (minimo
 - Un record trovato su Access è salvato con `db_source = access`.
 - Nel confronto con Esolver il suo codice va nella colonna **"Articolo OMNI"**, non in "Articolo Esolver".
 - La riga viene abbinata alla giacenza Esolver solo se `CodGestionale` coincide con il codice articolo di Esolver, a parità di magazzino. Altrimenti risulta **"Solo Conta"**.
+- Se il record ha il **lotto Esolver** (da `T_linkfattlotti`), il confronto e il file CSV di rettifica usano quel lotto al posto del lotto OMNI.
 
 ---
 

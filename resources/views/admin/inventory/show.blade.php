@@ -60,6 +60,12 @@
                         <th class="text-muted">Lotto</th>
                         <td>{{ $record->lot ?: '—' }}</td>
                     </tr>
+                    @if($record->esolver_lot)
+                    <tr>
+                        <th class="text-muted">Lotto Esolver</th>
+                        <td>{{ $record->esolver_lot }} <small class="text-muted">(da OmniTrack)</small></td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Scadenza</th>
                         <td>

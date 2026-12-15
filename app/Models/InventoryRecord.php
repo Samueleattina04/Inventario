@@ -8,7 +8,7 @@ class InventoryRecord extends Model
 {
     protected $fillable = [
         'user_id', 'warehouse_id', 'area_id',
-        'article_code', 'description', 'um', 'lot', 'expiry_date',
+        'article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
         'quantity', 'db_source',
         'sample_count', 'sample_weight', 'total_weight', 'tare',
         'notes', 'hidden', 'rettified',

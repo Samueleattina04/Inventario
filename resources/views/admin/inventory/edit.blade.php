@@ -67,6 +67,11 @@
                                    value="{{ old('lot', $record->lot) }}">
                         </div>
                         <div class="col-6">
+                            <label class="form-label fw-semibold">Lotto Esolver <small class="text-muted fw-normal">(da OmniTrack)</small></label>
+                            <input type="text" name="esolver_lot" class="form-control"
+                                   value="{{ old('esolver_lot', $record->esolver_lot) }}">
+                        </div>
+                        <div class="col-6">
                             <label class="form-label fw-semibold">Scadenza</label>
                             <input type="date" name="expiry_date" class="form-control"
                                    value="{{ old('expiry_date', $record->expiry_date?->format('Y-m-d')) }}">

@@ -59,6 +59,15 @@
                             @endif
                         </td>
                     </tr>
+                    @if($esolver_lot)
+                    <tr>
+                        <th class="text-muted">Lotto Esolver</th>
+                        <td class="fw-semibold">
+                            {{ $esolver_lot }}
+                            <small class="text-muted d-block">da OmniTrack (Codice lotto fornitore)</small>
+                        </td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Scadenza</th>
                         <td>
@@ -95,6 +104,7 @@
             <input type="hidden" name="description" value="{{ $description }}">
             <input type="hidden" name="um" value="{{ $um }}">
             <input type="hidden" name="lot" value="{{ $lot }}">
+            <input type="hidden" name="esolver_lot" value="{{ $esolver_lot }}">
             <input type="hidden" name="db_source" value="{{ $db_source }}">
             <input type="hidden" name="expiry_date" value="{{ $expiry_date }}">
 

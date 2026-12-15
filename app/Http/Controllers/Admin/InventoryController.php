@@ -92,6 +92,7 @@ class InventoryController extends Controller
             'description'  => 'nullable|string|max:500',
             'um'           => 'nullable|string|max:50',
             'lot'          => 'nullable|string|max:255',
+            'esolver_lot'  => 'nullable|string|max:255',
             'expiry_date'  => 'nullable|date',
             'quantity'     => 'required|numeric|min:0',
             'sample_count' => 'nullable|integer|min:1',
@@ -109,7 +110,7 @@ class InventoryController extends Controller
         ]);
 
         $fields = ['warehouse_id', 'area_id', 'article_code', 'description', 'um',
-                   'lot', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
+                   'lot', 'esolver_lot', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
                    'total_weight', 'tare', 'notes'];
 
         // Allow changing db_source only when record was not_found
@@ -255,6 +256,7 @@ class InventoryController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('article_code', 'like', "%{$search}%")
                   ->orWhere('lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_lot', 'like', "%{$search}%")
                   ->orWhere('id', is_numeric($search) ? $search : null);
             });
         }

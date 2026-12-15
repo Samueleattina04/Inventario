@@ -53,9 +53,12 @@ class EsolverDetailController extends Controller
             ->groupBy(fn($r) => $r->mag . '||' . $r->article_code);
 
         // --- Counts: keep per lot for visibility ---
+        // An OMNI lot with a known Esolver lot (T_linkfattlotti) is compared and exported under the Esolver lot
+        $lotExpr     = "COALESCE(NULLIF(esolver_lot, ''), lot)";
         $countsQuery = InventoryRecord::where('hidden', false)
-            ->selectRaw('warehouse_id, article_code, lot, MAX(description) as description, SUM(quantity) as count_qty, MAX(db_source) as db_source')
-            ->groupBy('warehouse_id', 'article_code', 'lot');
+            ->selectRaw("warehouse_id, article_code, {$lotExpr} as lot, MAX(description) as description, SUM(quantity) as count_qty, MAX(db_source) as db_source")
+            ->groupBy('warehouse_id', 'article_code')
+            ->groupByRaw($lotExpr);
 
         if (!$allMags) {
             $magWarehouseIds = array_keys(array_intersect($warehouseCodeMap, $mags));
