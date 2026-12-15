@@ -82,6 +82,24 @@
             </div>
         </div>
 
+        {{-- Lot shared by several articles: the operator picks one --}}
+        <div id="multiplePanel" class="card border-primary border-2 shadow-sm mb-3 d-none">
+            <div class="card-header bg-primary text-white fw-bold">
+                <i class="bi bi-list-check me-2"></i>Lotto associato a più articoli
+            </div>
+            <div class="card-body p-3">
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold text-muted mb-0">Lotto</label>
+                    <div class="lot-badge text-primary" id="multipleLot"></div>
+                </div>
+                <p class="small text-muted mb-2">Seleziona l'articolo che stai contando:</p>
+                <div id="multipleList"></div>
+                <button type="button" class="btn btn-outline-secondary w-100 mt-2" onclick="hideMultiple()">
+                    <i class="bi bi-x-circle me-1"></i>Annulla
+                </button>
+            </div>
+        </div>
+
         {{-- Not-found panel --}}
         <div id="notFoundPanel" class="card border-warning border-2 shadow-sm d-none">
             <div class="card-header bg-warning text-dark fw-bold">
@@ -213,6 +231,7 @@ function parseQrInput(raw) {
 async function doLookup(lotValue) {
     setLoading(true);
     hideNotFound();
+    document.getElementById('multiplePanel').classList.add('d-none');
 
     const parsed   = parseQrInput(lotValue.trim());
     const sendLot  = parsed.lot;
@@ -232,17 +251,10 @@ async function doLookup(lotValue) {
         const data = await resp.json();
         setLoading(false);
 
-        if (data.found) {
-            const params = new URLSearchParams({
-                article_code: data.article_code,
-                description:  data.description,
-                um:           data.um,
-                lot:          data.lot,
-                expiry_date:  data.expiry_date || clientExpiry,
-                db_source:    data.source,
-                lot_match:    data.lot_match ? '1' : '0',
-            });
-            window.location.href = '{{ route('article') }}?' + params.toString();
+        if (data.found && Array.isArray(data.candidates) && data.candidates.length > 1) {
+            showMultiple(data.lot, data.candidates, clientExpiry);
+        } else if (data.found) {
+            goToArticle(data, clientExpiry);
         } else {
             showNotFound(sendLot);
         }
@@ -250,6 +262,43 @@ async function doLookup(lotValue) {
         setLoading(false);
         showToast('Errore di rete: ' + err.message, 'danger');
     }
+}
+
+function goToArticle(data, clientExpiry = '') {
+    const params = new URLSearchParams({
+        article_code: data.article_code,
+        description:  data.description,
+        um:           data.um,
+        lot:          data.lot,
+        expiry_date:  data.expiry_date || clientExpiry,
+        db_source:    data.source,
+        lot_match:    data.lot_match ? '1' : '0',
+    });
+    window.location.href = '{{ route('article') }}?' + params.toString();
+}
+
+// ── Lot shared by several articles ─────────────────────────────────────────
+function showMultiple(lot, candidates, clientExpiry) {
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    document.getElementById('multipleLot').textContent = lot;
+    const list = document.getElementById('multipleList');
+    list.innerHTML = candidates.map((c, i) => `
+        <button type="button" class="article-result-item w-100 text-start p-2 rounded mb-1 border bg-white" data-i="${i}">
+            <div class="fw-semibold">${esc(c.article_code)}</div>
+            <div class="text-muted small">${esc(c.description) || '—'}</div>
+            ${c.um ? `<span class="badge bg-secondary">${esc(c.um)}</span>` : ''}
+        </button>`).join('');
+    list.querySelectorAll('button').forEach(btn =>
+        btn.addEventListener('click', () => goToArticle(candidates[btn.dataset.i], clientExpiry)));
+    const panel = document.getElementById('multiplePanel');
+    panel.classList.remove('d-none');
+    panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+function hideMultiple() {
+    document.getElementById('multiplePanel').classList.add('d-none');
+    document.getElementById('lotInput').value = '';
+    document.getElementById('lotInput').focus();
 }
 
 // ── Not-found panel ────────────────────────────────────────────────────────

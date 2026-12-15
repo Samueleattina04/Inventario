@@ -16,4 +16,11 @@ return [
         5 => 'MT',
         6 => 'GR',
     ],
+
+    /*
+     * Unità di misura "a pezzi" (confronto senza maiuscole/minuscole).
+     * Quando la quantità viene dal calcolatore peso e l'UM è una di queste,
+     * il risultato viene arrotondato per difetto a un numero intero.
+     */
+    'piece_ums' => ['PZ', 'PZ.', 'PEZZI', 'PEZZO', 'NR'],
 ];

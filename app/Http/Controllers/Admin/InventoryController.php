@@ -122,6 +122,10 @@ class InventoryController extends Controller
         $oldValues['warehouse_name'] = $record->warehouse?->name;
         $oldValues['area_name']      = $record->area?->name;
 
+        $request->merge(['quantity' => InventoryRecord::normalizeQuantity(
+            $request->quantity, $request->um, $request->filled('sample_count')
+        )]);
+
         $record->update($request->only($fields));
         $record->load('warehouse', 'area');
 

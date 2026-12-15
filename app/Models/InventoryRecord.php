@@ -25,6 +25,25 @@ class InventoryRecord extends Model
         ];
     }
 
+    /** True when the unit of measure counts pieces (see config inventory.piece_ums) */
+    public static function isPieceUm(?string $um): bool
+    {
+        $pieces = array_map('strtoupper', config('inventory.piece_ums', []));
+        return in_array(strtoupper(trim((string) $um)), $pieces, true);
+    }
+
+    /**
+     * Quantity to store: a weight-calculator result in pieces is rounded down to a whole number
+     * (the small epsilon keeps 99.9999999 from float maths at 100).
+     */
+    public static function normalizeQuantity(float|string $quantity, ?string $um, bool $fromCalculator): float|string
+    {
+        if ($fromCalculator && self::isPieceUm($um)) {
+            return floor((float) $quantity + 1e-9);
+        }
+        return $quantity;
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

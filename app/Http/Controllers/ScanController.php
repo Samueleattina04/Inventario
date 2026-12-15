@@ -168,7 +168,7 @@ class ScanController extends Controller
             'um'           => $request->um,
             'lot'          => $request->lot,
             'expiry_date'  => $request->expiry_date ?: null,
-            'quantity'     => $request->quantity,
+            'quantity'     => InventoryRecord::normalizeQuantity($request->quantity, $request->um, $request->filled('sample_count')),
             'db_source'    => $request->db_source ?? 'not_found',
             'sample_count' => $request->sample_count,
             'sample_weight'=> $request->sample_weight,

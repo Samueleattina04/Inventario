@@ -60,12 +60,50 @@ class ArticleLookupService
         return $this->notFound($scanned);
     }
 
+    /** Fill a missing expiry (from the scanned code) on the result and on each candidate */
     private function mergeAccessExpiry(array $result, ?string $accessExpiry): array
     {
         if ($accessExpiry !== null && empty($result['expiry_date'])) {
             $result['expiry_date'] = $accessExpiry;
         }
+        if ($accessExpiry !== null && !empty($result['candidates'])) {
+            $result['candidates'] = array_map(fn($c) => $this->mergeAccessExpiry($c, $accessExpiry), $result['candidates']);
+        }
         return $result;
+    }
+
+    // ── Lot shared by several articles ────────────────────────────────────────
+
+    /** Lookup result for one Esolver article holding the given lot */
+    private function esolverLotResult(string $codArt, string $lot, ?string $fallbackExpiry = null): array
+    {
+        $esolverData = $this->getEsolverArticleData($codArt);
+        return [
+            'found'        => true,
+            'source'       => 'sqlsrv',
+            'article_code' => $codArt,
+            'description'  => $esolverData['description'],
+            'um'           => $esolverData['um'],
+            'lot'          => $lot,
+            'lot_match'    => true,
+            'expiry_date'  => $this->getEsolverLotExpiry($codArt, $lot) ?? $fallbackExpiry,
+        ];
+    }
+
+    /**
+     * The lot exists in Esolver under several articles: the operator must pick one.
+     * The first candidate fills the top-level fields so older clients keep working.
+     */
+    private function multipleArticlesResult(iterable $codArts, string $lot, ?string $fallbackExpiry = null): array
+    {
+        $candidates = [];
+        foreach ($codArts as $codArt) {
+            $candidates[] = $this->esolverLotResult((string) $codArt, $lot, $fallbackExpiry);
+        }
+
+        Log::info('Lot shared by several articles', ['lot' => $lot, 'codarts' => array_column($candidates, 'article_code')]);
+
+        return array_merge($candidates[0], ['multiple' => true, 'candidates' => $candidates]);
     }
 
     // ── QR lookup ─────────────────────────────────────────────────────────────
@@ -95,9 +133,13 @@ class ArticleLookupService
         Log::info('QR lookup', ['raw' => $scanned, 'cod_gestionale' => $codGestionale, 'esolver_lot' => $esolverLot]);
 
         // 1. Esolver: cerca lotto + CodArt esatto, o lotto univoco
-        $esolverCodArt = $this->lookupEsolverLot($esolverLot, $codGestionale);
+        [$esolverCodArt, $lotCodArts] = $this->lookupEsolverLot($esolverLot, $codGestionale);
 
         Log::info('QR Esolver result', ['esolver_cod_art' => $esolverCodArt]);
+
+        if (!$esolverCodArt && count($lotCodArts) > 1) {
+            return $this->multipleArticlesResult($lotCodArts, $esolverLot, $qrEmbeddedExpiry);
+        }
 
         // 2. Access: cerca descrizione e UM per CodGestionale
         $accessResult = $this->lookupAccessByCodGestionale($codGestionale, $scanned);
@@ -175,10 +217,7 @@ class ArticleLookupService
         // 1. Esolver: lot might exist in MagProgrLotto
         $result = $this->lookupEsolverByFullLot($lot, $id);
         if ($result['found']) {
-            if ($expiryDate && empty($result['expiry_date'])) {
-                $result['expiry_date'] = $expiryDate;
-            }
-            return $result;
+            return $this->mergeAccessExpiry($result, $expiryDate);
         }
 
         // 2. Access: find product by ID prefix (lot_match:false — product found, not the specific lot)
@@ -198,24 +237,20 @@ class ArticleLookupService
     private function lookupEsolverByFullLot(string $fullLot, string $id): array
     {
         try {
-            $row = DB::connection('articles_sqlsrv')
+            $codArts = DB::connection('articles_sqlsrv')
                 ->table('MagProgrLotto')
                 ->where('RifLottoAlfab', $fullLot)
-                ->first();
+                ->distinct()
+                ->pluck('CodArt')
+                ->filter()
+                ->values();
 
-            if ($row) {
-                $codArt      = $row->CodArt ?? $id;
-                $esolverData = $this->getEsolverArticleData($codArt);
-                return [
-                    'found'        => true,
-                    'source'       => 'sqlsrv',
-                    'article_code' => $codArt,
-                    'description'  => $esolverData['description'],
-                    'um'           => $esolverData['um'],
-                    'lot'          => $fullLot,
-                    'lot_match'    => true,
-                    'expiry_date'  => $this->getEsolverLotExpiry($codArt, $fullLot),
-                ];
+            if ($codArts->count() > 1) {
+                return $this->multipleArticlesResult($codArts, $fullLot);
+            }
+
+            if ($codArts->count() === 1) {
+                return $this->esolverLotResult($codArts->first(), $fullLot);
             }
         } catch (Throwable $e) {
             Log::error('ArticleLookup Esolver error', ['lot' => $fullLot, 'error' => $e->getMessage()]);
@@ -326,7 +361,8 @@ class ArticleLookupService
         return ['found' => false];
     }
 
-    private function lookupEsolverLot(string $esolverLot, string $codGestionale = ''): ?string
+    /** @return array{0: ?string, 1: array} the matched CodArt (null if none or ambiguous) and every CodArt holding the lot */
+    private function lookupEsolverLot(string $esolverLot, string $codGestionale = ''): array
     {
         try {
             // 1. Exact match: lot + CodArt (fastest, unambiguous)
@@ -338,7 +374,7 @@ class ArticleLookupService
                     ->first();
 
                 if ($row) {
-                    return $row->CodArt;
+                    return [$row->CodArt, [$row->CodArt]];
                 }
             }
 
@@ -350,28 +386,28 @@ class ArticleLookupService
                 ->pluck('CodArt');
 
             if ($codArts->isEmpty()) {
-                return null;
+                return [null, []];
             }
 
             // Prefer the one that starts with CodGestionale (partial match)
             if ($codGestionale !== '') {
                 $preferred = $codArts->first(fn($c) => str_starts_with($c, $codGestionale) || str_starts_with($codGestionale, $c));
                 if ($preferred) {
-                    return $preferred;
+                    return [$preferred, $codArts->all()];
                 }
             }
 
             // Unique result is always safe
             if ($codArts->count() === 1) {
-                return $codArts->first();
+                return [$codArts->first(), $codArts->all()];
             }
 
-            // Multiple CodArt for same lot and no match with CodGestionale → ambiguous
+            // Multiple CodArt for same lot and no match with CodGestionale → the operator picks one
             Log::warning('EsolverLotLookup ambiguous', ['lot' => $esolverLot, 'cod_gestionale' => $codGestionale, 'codarts' => $codArts->all()]);
-            return null;
+            return [null, $codArts->all()];
         } catch (Throwable $e) {
             Log::error('EsolverLotLookup error', ['lot' => $esolverLot, 'cod_gestionale' => $codGestionale, 'error' => $e->getMessage()]);
-            return null;
+            return [null, []];
         }
     }
 

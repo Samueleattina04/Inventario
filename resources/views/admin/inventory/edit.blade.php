@@ -259,6 +259,11 @@ warehouseSelect.addEventListener('change', function() {
 // Init on page load (keep current area selected)
 updateAreas();
 
+const PIECE_UMS = @json(array_map('strtoupper', config('inventory.piece_ums', [])));
+function isPieceUm(um) {
+    return PIECE_UMS.includes(String(um || '').trim().toUpperCase());
+}
+
 function parseCount(val) {
     return parseInt(val.replace(/\./g, '').replace(/,/g, '').trim(), 10);
 }
@@ -278,7 +283,9 @@ function editRecalc() {
         return;
     }
 
-    const qty = (netWeight / sw) * sc;
+    let qty = (netWeight / sw) * sc;
+    // Pieces can only be whole: round down (the epsilon keeps 99.9999999 at 100)
+    if (isPieceUm(document.querySelector('input[name="um"]').value)) qty = Math.floor(qty + 1e-9);
     document.getElementById('edit-quantity').value = parseFloat(qty.toFixed(4));
 }
 

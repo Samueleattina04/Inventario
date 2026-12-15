@@ -153,6 +153,7 @@
                             </button>
                             <small class="text-muted d-block text-center mt-1">
                                 Formula: ((Peso totale − Tara) ÷ Peso campione) × Pezzi campione
+                                <br>Se l'unità di misura è a pezzi il risultato è arrotondato per difetto.
                             </small>
                             <div class="alert alert-warning py-2 px-3 mt-2 mb-0 text-start" style="font-size:0.8rem">
                                 <i class="bi bi-info-circle me-1"></i>
@@ -241,6 +242,11 @@
 
 @section('scripts')
 <script>
+const PIECE_UMS = @json(array_map('strtoupper', config('inventory.piece_ums', [])));
+function isPieceUm(um) {
+    return PIECE_UMS.includes(String(um || '').trim().toUpperCase());
+}
+
 function parseCount(val) {
     return parseInt(val.replace(/\./g, '').replace(/,/g, '').trim(), 10);
 }
@@ -262,7 +268,9 @@ function calculateQty() {
         return;
     }
 
-    const qty = (netWeight / sw) * sc;
+    let qty = (netWeight / sw) * sc;
+    // Pieces can only be whole: round down (the epsilon keeps 99.9999999 at 100)
+    if (isPieceUm(document.getElementById('um-select').value)) qty = Math.floor(qty + 1e-9);
     const display = Number.isInteger(qty) ? qty.toString() : parseFloat(qty.toFixed(4)).toString();
     document.getElementById('quantity').value = display;
     document.getElementById('quantity').focus();
