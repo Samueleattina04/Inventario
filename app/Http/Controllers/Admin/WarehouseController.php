@@ -5,18 +5,90 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\Warehouse;
+use App\Services\WarehouseImportService;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class WarehouseController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $importPreview = null;
+        if ($request->filled('anteprima')) {
+            $stored = $request->session()->get(self::IMPORT_SESSION_KEY);
+            if ($stored && $stored['token'] === $request->query('anteprima')) {
+                $importPreview = $stored;
+            }
+        }
+
         request()->session()->save();
 
         $warehouses = Warehouse::with(['areas' => fn($q) => $q->orderBy('name')])
             ->orderBy('name')
             ->get();
-        return view('admin.warehouses.index', compact('warehouses'));
+        return view('admin.warehouses.index', compact('warehouses', 'importPreview'));
+    }
+
+    // ---- Excel export / import ----
+
+    private const IMPORT_SESSION_KEY = 'warehouse_import_preview';
+
+    public function export(WarehouseImportService $service)
+    {
+        $spreadsheet = $service->buildSpreadsheet();
+        $filename    = 'magazzini_aree_' . now()->format('Ymd_His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    /** Read the file and show the changes it would make; nothing is saved yet */
+    public function importPreview(Request $request, WarehouseImportService $service)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls',
+        ], [
+            'file.required' => 'Seleziona un file Excel.',
+            'file.mimes'    => 'Il file deve essere in formato Excel (.xlsx o .xls).',
+        ]);
+
+        try {
+            $preview = $service->preview($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Impossibile leggere il file: ' . $e->getMessage());
+        }
+
+        $preview['file']  = $request->file('file')->getClientOriginalName();
+        $preview['token'] = \Illuminate\Support\Str::random(16);
+        $request->session()->put(self::IMPORT_SESSION_KEY, $preview);
+
+        return redirect()->route('admin.warehouses.index', ['anteprima' => $preview['token']]);
+    }
+
+    /** Apply the changes left selected in the preview */
+    public function importConfirm(Request $request, WarehouseImportService $service)
+    {
+        $preview = $request->session()->get(self::IMPORT_SESSION_KEY);
+        if (! $preview || $request->input('token') !== $preview['token']) {
+            return redirect()->route('admin.warehouses.index')
+                ->with('error', 'Anteprima scaduta o già usata: importa di nuovo il file.');
+        }
+
+        $done = $service->apply($preview['changes'], (array) $request->input('changes', []));
+        $request->session()->forget(self::IMPORT_SESSION_KEY);
+
+        $parts = array_filter([
+            $done['create_warehouse'] ? "{$done['create_warehouse']} magazzini creati" : null,
+            $done['update_warehouse'] ? "{$done['update_warehouse']} magazzini modificati" : null,
+            $done['create_area'] ? "{$done['create_area']} aree create" : null,
+            $done['update_area'] ? "{$done['update_area']} aree modificate" : null,
+            $done['skipped'] ? "{$done['skipped']} aree saltate (magazzino non creato)" : null,
+        ]);
+
+        return redirect()->route('admin.warehouses.index')
+            ->with('success', $parts ? 'Import completato: ' . implode(', ', $parts) . '.' : 'Import completato: nessuna modifica applicata.');
     }
 
     public function create()

@@ -69,6 +69,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
+    Route::get('warehouses/export',          [WarehouseController::class, 'export'])->name('warehouses.export');
+    Route::post('warehouses/import',         [WarehouseController::class, 'importPreview'])->name('warehouses.import');
+    Route::post('warehouses/import/confirm', [WarehouseController::class, 'importConfirm'])->name('warehouses.import.confirm');
     Route::resource('warehouses', WarehouseController::class);
 
     Route::post('warehouses/{warehouse}/areas',           [WarehouseController::class, 'storeArea'])->name('warehouses.areas.store');

@@ -8,10 +8,21 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Magazzini e Aree</h4>
-    <a href="{{ route('admin.warehouses.create') }}" class="btn btn-primary">
-        <i class="bi bi-plus-circle me-1"></i>Nuovo Magazzino
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ route('admin.warehouses.export') }}" class="btn btn-success">
+            <i class="bi bi-file-earmark-excel me-1"></i>Esporta Excel
+        </a>
+        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#modal-import">
+            <i class="bi bi-upload me-1"></i>Importa Excel
+        </button>
+        <a href="{{ route('admin.warehouses.create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle me-1"></i>Nuovo Magazzino
+        </a>
+    </div>
 </div>
+@error('file')
+    <div class="alert alert-danger py-2">{{ $message }}</div>
+@enderror
 
 @forelse($warehouses as $warehouse)
 <div class="card border-0 shadow-sm mb-3">
@@ -104,6 +115,42 @@
     Nessun magazzino. <a href="{{ route('admin.warehouses.create') }}">Crea il primo magazzino</a>.
 </div>
 @endforelse
+
+{{-- Import: choose file --}}
+<div class="modal fade" id="modal-import" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" action="{{ route('admin.warehouses.import') }}" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-upload me-2"></i>Importa magazzini e aree</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="file" name="file" class="form-control mb-3" accept=".xlsx,.xls" required>
+                    <div class="small text-muted">
+                        Usa lo stesso formato del file <strong>Esporta Excel</strong>: una riga per area, con il magazzino ripetuto su ogni riga
+                        (un magazzino senza aree ha una riga con le colonne dell'area vuote).
+                        <ul class="mb-0 mt-2 ps-3">
+                            <li>Magazzini e aree sono riconosciuti dal <strong>codice</strong>: un codice nuovo crea un magazzino o un'area.</li>
+                            <li>Le colonne Sì/No accettano <code>SI</code> o <code>NO</code>. Una cella vuota lascia il valore attuale.</li>
+                            <li>Quello che non c'è nel file <strong>non viene eliminato</strong>.</li>
+                        </ul>
+                        Prima di salvare vedrai l'elenco delle modifiche e potrai escluderne alcune.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
+                    <button type="submit" class="btn btn-success"><i class="bi bi-eye me-1"></i>Vedi anteprima</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@if($importPreview)
+@include('admin.warehouses.import-preview', ['preview' => $importPreview])
+@endif
 
 {{-- Single Add Area Modal --}}
 <div class="modal fade" id="modal-add-area" tabindex="-1">
