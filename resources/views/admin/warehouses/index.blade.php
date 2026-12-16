@@ -55,20 +55,13 @@
         @if($warehouse->areas->count())
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light"><tr>
-                <th>Area</th><th>Codice</th><th>Calcolatore Peso</th><th>Stato</th><th class="text-end">Azioni</th>
+                <th>Area</th><th>Codice</th><th>Stato</th><th class="text-end">Azioni</th>
             </tr></thead>
             <tbody>
                 @foreach($warehouse->areas as $area)
                 <tr>
                     <td class="fw-semibold">{{ $area->name }}</td>
                     <td><code>{{ $area->code }}</code></td>
-                    <td>
-                        @if($area->has_weight_calculator)
-                            <span class="badge bg-info text-dark"><i class="bi bi-calculator me-1"></i>Sì</span>
-                        @else
-                            <span class="text-muted small">No</span>
-                        @endif
-                    </td>
                     <td>
                         @if($area->active)
                             <span class="badge bg-success">Attiva</span>
@@ -81,7 +74,6 @@
                                 data-area-id="{{ $area->id }}"
                                 data-area-name="{{ $area->name }}"
                                 data-area-code="{{ $area->code }}"
-                                data-area-hwc="{{ $area->has_weight_calculator ? '1' : '0' }}"
                                 data-area-active="{{ $area->active ? '1' : '0' }}"
                                 data-update-url="{{ route('admin.warehouses.areas.update', [$warehouse, $area]) }}">
                             <i class="bi bi-pencil"></i>
@@ -171,12 +163,6 @@
                         <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
                         <input type="text" name="code" class="form-control" required placeholder="Es. A1, SN..." style="text-transform:uppercase">
                     </div>
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" name="has_weight_calculator" value="1" id="add-hwc">
-                        <label class="form-check-label" for="add-hwc">
-                            <i class="bi bi-calculator me-1"></i>Abilita calcolatore peso→pezzi
-                        </label>
-                    </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="add-active" checked>
                         <label class="form-check-label" for="add-active">Area attiva</label>
@@ -210,12 +196,6 @@
                         <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
                         <input type="text" name="code" id="edit-area-code" class="form-control" required style="text-transform:uppercase">
                     </div>
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" name="has_weight_calculator" value="1" id="edit-hwc">
-                        <label class="form-check-label" for="edit-hwc">
-                            <i class="bi bi-calculator me-1"></i>Calcolatore peso→pezzi
-                        </label>
-                    </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="edit-active">
                         <label class="form-check-label" for="edit-active">Area attiva</label>
@@ -240,7 +220,6 @@ document.querySelectorAll('.btn-add-area').forEach(function(btn) {
         document.getElementById('form-add-area').action = this.dataset.storeUrl;
         document.querySelector('#form-add-area input[name="name"]').value = '';
         document.querySelector('#form-add-area input[name="code"]').value = '';
-        document.getElementById('add-hwc').checked = false;
         document.getElementById('add-active').checked = true;
         new bootstrap.Modal(document.getElementById('modal-add-area')).show();
     });
@@ -251,7 +230,6 @@ document.querySelectorAll('.btn-edit-area').forEach(function(btn) {
         document.getElementById('form-edit-area').action = this.dataset.updateUrl;
         document.getElementById('edit-area-name').value = this.dataset.areaName;
         document.getElementById('edit-area-code').value = this.dataset.areaCode;
-        document.getElementById('edit-hwc').checked = this.dataset.areaHwc === '1';
         document.getElementById('edit-active').checked = this.dataset.areaActive === '1';
         new bootstrap.Modal(document.getElementById('modal-edit-area')).show();
     });

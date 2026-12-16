@@ -22,11 +22,11 @@ class WarehouseImportService
 {
     public const HEADERS = [
         'Magazzino', 'Codice magazzino', 'Codice Esolver', 'Magazzino attivo',
-        'Area', 'Codice area', 'Calcolatore peso', 'Area attiva',
+        'Area', 'Codice area', 'Area attiva',
     ];
 
     private const WAREHOUSE_LABELS = ['name' => 'Nome', 'mag_code' => 'Codice Esolver', 'active' => 'Attivo'];
-    private const AREA_LABELS      = ['name' => 'Nome', 'has_weight_calculator' => 'Calcolatore peso', 'active' => 'Attiva'];
+    private const AREA_LABELS      = ['name' => 'Nome', 'active' => 'Attiva'];
 
     // ---------------------------------------------------------------- export
 
@@ -47,7 +47,7 @@ class WarehouseImportService
                 $values = [
                     $wh->name, $wh->code, $wh->mag_code ?? '', $yn($wh->active),
                     $area?->name ?? '', $area?->code ?? '',
-                    $area ? $yn($area->has_weight_calculator) : '', $area ? $yn($area->active) : '',
+                    $area ? $yn($area->active) : '',
                 ];
                 foreach ($values as $i => $value) {
                     // As text, so codes like "01" keep their leading zero
@@ -58,17 +58,17 @@ class WarehouseImportService
         }
 
         $last = $row - 1;
-        $sheet->getStyle("A2:H" . max($last, 2))->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
-        $sheet->getStyle('A1:H1')->applyFromArray([
+        $sheet->getStyle("A2:G" . max($last, 2))->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+        $sheet->getStyle('A1:G1')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1A2E4A']],
         ]);
-        $sheet->getStyle('E1:H1')->getFill()->getStartColor()->setRGB('0D6EFD');
-        foreach (range('A', 'H') as $col) {
+        $sheet->getStyle('E1:G1')->getFill()->getStartColor()->setRGB('0D6EFD');
+        foreach (range('A', 'G') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter("A1:H{$last}");
+        $sheet->setAutoFilter("A1:G{$last}");
 
         return $spreadsheet;
     }
@@ -93,17 +93,31 @@ class WarehouseImportService
 
         $existing = Warehouse::with('areas')->get()->keyBy(fn($w) => strtoupper($w->code));
 
+        // Columns by header name, so files exported before (with "Calcolatore peso") still work
+        $columns = array_flip(array_map('mb_strtolower', self::HEADERS));
+        if ($rows && strcasecmp(trim((string) ($rows[0][0] ?? '')), 'Magazzino') === 0) {
+            $found = [];
+            foreach ($rows[0] as $i => $h) {
+                $h = mb_strtolower(trim((string) $h));
+                if (isset($columns[$h]) && ! isset($found[$h])) {
+                    $found[$h] = $i;
+                }
+            }
+            $columns = $found + $columns;
+        }
+        $cell = fn(array $row, string $header) => trim((string) ($row[$columns[mb_strtolower($header)]] ?? ''));
+
         foreach ($rows as $index => $row) {
-            $line  = $index + 1;
-            $cells = array_map(fn($v) => trim((string) $v), array_pad(array_slice($row, 0, 8), 8, ''));
-            if (implode('', $cells) === '') {
+            $line = $index + 1;
+            if (implode('', array_map(fn($v) => trim((string) $v), $row)) === '') {
                 continue;
             }
-            if ($index === 0 && strcasecmp($cells[0], 'Magazzino') === 0) {
+            if ($index === 0 && strcasecmp(trim((string) ($row[0] ?? '')), 'Magazzino') === 0) {
                 continue; // header
             }
 
-            [$whName, $whCode, $magCode, $whActive, $areaName, $areaCode, $hwc, $areaActive] = $cells;
+            [$whName, $whCode, $magCode, $whActive, $areaName, $areaCode, $areaActive] =
+                array_map(fn($h) => $cell($row, $h), self::HEADERS);
             $whCode   = strtoupper($whCode);
             $areaCode = strtoupper($areaCode);
 
@@ -138,7 +152,7 @@ class WarehouseImportService
                 }
             }
 
-            if ($areaName === '' && $areaCode === '' && $hwc === '' && $areaActive === '') {
+            if ($areaName === '' && $areaCode === '' && $areaActive === '') {
                 continue; // warehouse without areas
             }
 
@@ -154,7 +168,6 @@ class WarehouseImportService
 
             $areaData = [
                 'name'                  => $areaName,
-                'has_weight_calculator' => $this->parseBool($hwc, $line, 'Calcolatore peso', $errors),
                 'active'                => $this->parseBool($areaActive, $line, 'Area attiva', $errors),
             ];
             if (isset($fileAreas[$whCode][$areaCode])) {
@@ -224,15 +237,13 @@ class WarehouseImportService
                         'type' => 'create_area', 'before' => null,
                         'after' => [
                             'name' => $data['name'],
-                            'has_weight_calculator' => $data['has_weight_calculator'] ?? false,
                             'active' => $data['active'] ?? true,
                         ],
                     ];
                 } else {
-                    $before = ['name' => $area->name, 'has_weight_calculator' => (bool) $area->has_weight_calculator, 'active' => (bool) $area->active];
+                    $before = ['name' => $area->name, 'active' => (bool) $area->active];
                     $after  = [
                         'name' => $data['name'] !== '' ? $data['name'] : $area->name,
-                        'has_weight_calculator' => $data['has_weight_calculator'] ?? $before['has_weight_calculator'],
                         'active' => $data['active'] ?? $before['active'],
                     ];
                     if ($diff = $this->diff($before, $after, self::AREA_LABELS)) {

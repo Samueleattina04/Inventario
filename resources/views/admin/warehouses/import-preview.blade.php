@@ -8,7 +8,6 @@
     ];
     $labels = [
         'name' => 'Nome', 'mag_code' => 'Codice Esolver', 'active' => 'Attivo',
-        'has_weight_calculator' => 'Calcolatore peso',
     ];
     $fmt = fn($v) => is_bool($v) ? ($v ? 'Sì' : 'No') : (($v === null || $v === '') ? '—' : $v);
 

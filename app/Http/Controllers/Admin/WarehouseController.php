@@ -155,14 +155,12 @@ class WarehouseController extends Controller
         $request->validate([
             'name'                 => 'required|string|max:255',
             'code'                 => 'required|string|max:50',
-            'has_weight_calculator'=> 'boolean',
             'active'               => 'boolean',
         ]);
 
         $warehouse->areas()->create([
             'name'                  => $request->name,
             'code'                  => strtoupper($request->code),
-            'has_weight_calculator' => $request->boolean('has_weight_calculator', false),
             'active'                => $request->boolean('active', true),
         ]);
 
@@ -177,14 +175,12 @@ class WarehouseController extends Controller
         $request->validate([
             'name'                 => 'required|string|max:255',
             'code'                 => 'required|string|max:50',
-            'has_weight_calculator'=> 'boolean',
             'active'               => 'boolean',
         ]);
 
         $area->update([
             'name'                  => $request->name,
             'code'                  => strtoupper($request->code),
-            'has_weight_calculator' => $request->boolean('has_weight_calculator'),
             'active'                => $request->boolean('active'),
         ]);
 
