@@ -9,9 +9,34 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Gestione Utenti</h4>
-    <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
-        <i class="bi bi-person-plus me-1"></i>Nuovo Utente
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        @if(auth()->user()->isSuperAdmin())
+        @php
+            $others = $users->filter(fn($u) => $u->username !== 'admin' && $u->id !== auth()->id());
+            $toActivate = $others->where('active', false)->count();
+            $toDeactivate = $others->where('active', true)->count();
+        @endphp
+        <form method="POST" action="{{ route('admin.users.bulk_active') }}" class="m-0"
+              onsubmit="return confirm('Attivare tutti gli account ({{ $toActivate }} ora disattivati)?');">
+            @csrf
+            <input type="hidden" name="action" value="activate">
+            <button type="submit" class="btn btn-outline-success" {{ $toActivate ? '' : 'disabled' }}>
+                <i class="bi bi-play-circle me-1"></i>Attiva tutti
+            </button>
+        </form>
+        <form method="POST" action="{{ route('admin.users.bulk_active') }}" class="m-0"
+              onsubmit="return confirm('Disattivare tutti gli account ({{ $toDeactivate }} ora attivi)? Chi è collegato verrà disconnesso. L\'account admin resta attivo.');">
+            @csrf
+            <input type="hidden" name="action" value="deactivate">
+            <button type="submit" class="btn btn-outline-warning" {{ $toDeactivate ? '' : 'disabled' }}>
+                <i class="bi bi-pause-circle me-1"></i>Disattiva tutti
+            </button>
+        </form>
+        @endif
+        <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
+            <i class="bi bi-person-plus me-1"></i>Nuovo Utente
+        </a>
+    </div>
 </div>
 
 <div class="card border-0 shadow-sm">

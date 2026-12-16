@@ -91,6 +91,24 @@ class UserController extends Controller
         return back()->with('success', "Utente {$user->name} {$status}.");
     }
 
+    /** Activate or deactivate every account at once; the "admin" account always stays active */
+    public function bulkActive(Request $request)
+    {
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
+
+        $request->validate(['action' => 'required|in:activate,deactivate']);
+        $activate = $request->input('action') === 'activate';
+
+        $count = User::where('username', '!=', 'admin')
+            ->where('id', '!=', Auth::id())
+            ->where('active', ! $activate)
+            ->update(['active' => $activate]);
+
+        return back()->with('success', $activate
+            ? "Attivati {$count} account."
+            : "Disattivati {$count} account. L'account admin resta attivo.");
+    }
+
     public function destroy(User $user)
     {
         if ($user->id === Auth::id()) {

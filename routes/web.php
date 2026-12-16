@@ -67,6 +67,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/inventari/{inventory}',            [InventorySessionController::class, 'update'])->name('inventories.update');
     Route::post('/inventari/{inventory}/attiva',    [InventorySessionController::class, 'activate'])->name('inventories.activate');
 
+    Route::post('users/bulk-active', [UserController::class, 'bulkActive'])->name('users.bulk_active');
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
     Route::get('warehouses/export',          [WarehouseController::class, 'export'])->name('warehouses.export');
