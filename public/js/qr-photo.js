@@ -22,14 +22,46 @@
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-    // Decode the region (sx, sy, sw, sh) of the image scaled so its longest side is maxSide
-    function tryRegion(img, sx, sy, sw, sh, maxSide) {
+    // Thin the dark modules by `passes` pixels (3x3 max filter on the brightness).
+    // Labels printed with ink bleed have fat black modules that jsQR cannot read as they are.
+    function thinDark(rgba, w, h, passes) {
+        let a = new Uint8ClampedArray(w * h), b = new Uint8ClampedArray(w * h);
+        for (let i = 0, j = 0; i < a.length; i++, j += 4) a[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8;
+        for (let p = 0; p < passes; p++) {
+            for (let y = 0; y < h; y++) {          // horizontal
+                const r = y * w;
+                for (let x = 0; x < w; x++) {
+                    let m = a[r + x];
+                    if (x > 0 && a[r + x - 1] > m) m = a[r + x - 1];
+                    if (x < w - 1 && a[r + x + 1] > m) m = a[r + x + 1];
+                    b[r + x] = m;
+                }
+            }
+            for (let y = 0; y < h; y++) {          // vertical
+                const r = y * w;
+                for (let x = 0; x < w; x++) {
+                    let m = b[r + x];
+                    if (y > 0 && b[r - w + x] > m) m = b[r - w + x];
+                    if (y < h - 1 && b[r + w + x] > m) m = b[r + w + x];
+                    a[r + x] = m;
+                }
+            }
+        }
+        const out = new Uint8ClampedArray(w * h * 4);
+        for (let i = 0, j = 0; i < a.length; i++, j += 4) { out[j] = out[j + 1] = out[j + 2] = a[i]; out[j + 3] = 255; }
+        return out;
+    }
+
+    // Decode the region (sx, sy, sw, sh) of the image scaled so its longest side is maxSide,
+    // optionally thinning the dark modules by `thin` pixels first
+    function tryRegion(img, sx, sy, sw, sh, maxSide, thin) {
         const scale = Math.min(1, maxSide / Math.max(sw, sh));
         const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
         canvas.width = w; canvas.height = h;
         ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-        const data = ctx.getImageData(0, 0, w, h);
-        const code = jsQR(data.data, w, h, { inversionAttempts: 'attemptBoth' });
+        let data = ctx.getImageData(0, 0, w, h).data;
+        if (thin) data = thinDark(data, w, h, thin);
+        const code = jsQR(data, w, h, { inversionAttempts: thin ? 'dontInvert' : 'attemptBoth' });
         return code && code.data ? code.data : null;
     }
 
@@ -39,23 +71,30 @@
         const img = await loadImage(file);
         const W = img.width, H = img.height;
 
-        // 1. Whole photo at a few sizes
-        for (const side of [1200, 1800, 2400, 800]) {
-            const r = tryRegion(img, 0, 0, W, H, side);
+        const attempts = [
+            // 1. Whole photo, as it is
+            [1200, 0], [800, 0],
+            // 2. Labels with ink bleed (fat black modules): thin them first
+            [1000, 1], [1000, 2], [1000, 3], [700, 1], [700, 2], [1000, 4], [1400, 2], [1400, 4], [700, 3],
+            // 3. Large photos where the QR is a small part
+            [1800, 0], [2400, 0],
+        ];
+        for (const [side, thin] of attempts) {
+            const r = tryRegion(img, 0, 0, W, H, side, thin);
             if (r) return r;
             await pause();
         }
-        // 2. Centre, then overlapping tiles (half the photo each), for a small QR
+        // 4. Centre, then overlapping tiles (half the photo each), for a small QR
         const regions = [[W * 0.2, H * 0.2, W * 0.6, H * 0.6]];
         for (const fy of [0, 0.25, 0.5]) for (const fx of [0, 0.25, 0.5]) regions.push([W * fx, H * fy, W * 0.5, H * 0.5]);
         for (const [sx, sy, sw, sh] of regions) {
-            for (const side of [1200, 1800]) {
-                const r = tryRegion(img, sx, sy, sw, sh, side);
+            for (const [side, thin] of [[1200, 0], [1800, 0], [1000, 2]]) {
+                const r = tryRegion(img, sx, sy, sw, sh, side, thin);
                 if (r) return r;
                 await pause();
             }
         }
-        // 3. html5-qrcode (ZXing) on the original file
+        // 5. html5-qrcode (ZXing) on the original file
         if (window.Html5Qrcode && fallbackElementId) {
             const scanner = new Html5Qrcode(fallbackElementId);
             try { return await scanner.scanFile(file, false); }

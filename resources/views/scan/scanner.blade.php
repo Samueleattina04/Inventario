@@ -159,7 +159,7 @@
 @section('scripts')
 <script src="/js/html5-qrcode.min.js"></script>
 <script src="/js/jsQR.js"></script>
-<script src="/js/qr-photo.js"></script>
+<script src="/js/qr-photo.js?v=3"></script>
 <script>
 let qrScanner = null;
 let lastLot = '';
