@@ -122,14 +122,32 @@ class ScanController extends Controller
         return view('scan.article', $data);
     }
 
-    public function history()
+    public function history(Request $request)
     {
+        $search = trim((string) $request->query('q', ''));
+
         $records = \App\Models\InventoryRecord::with(['warehouse', 'area'])
             ->where('user_id', Auth::id())
+            ->when($search !== '', function ($query) use ($search) {
+                // Each word must match one of the fields (e.g. "pasta brolo")
+                foreach (preg_split('/\s+/', $search) as $word) {
+                    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
+                    $query->where(function ($q) use ($like) {
+                        $q->where('article_code', 'like', $like)
+                          ->orWhere('description', 'like', $like)
+                          ->orWhere('lot', 'like', $like)
+                          ->orWhere('esolver_lot', 'like', $like)
+                          ->orWhere('notes', 'like', $like)
+                          ->orWhereHas('warehouse', fn($w) => $w->where('name', 'like', $like))
+                          ->orWhereHas('area', fn($a) => $a->where('name', 'like', $like));
+                    });
+                }
+            })
             ->orderByDesc('created_at')
-            ->paginate(30);
+            ->paginate(30)
+            ->withQueryString();
 
-        return view('scan.history', compact('records'));
+        return view('scan.history', compact('records', 'search'));
     }
 
     public function saveRecord(Request $request)
