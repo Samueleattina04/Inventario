@@ -54,6 +54,9 @@
                 {{-- Photo fallback: live camera needs https; a photo works on plain http too --}}
                 <div id="qr-file-reader" class="d-none"></div>
                 <input type="file" id="qrPhotoInput" accept="image/*" capture="environment" class="d-none">
+                <div id="qrPhotoHint" class="small text-muted mb-2 d-none">
+                    <i class="bi bi-camera me-1"></i>Scatta una foto al QR da vicino (deve riempire buona parte della foto), con il telefono fermo.
+                </div>
                 <div class="d-flex gap-2 mb-3">
                     <button id="startQrBtn" class="btn btn-outline-primary flex-fill" onclick="startScanner()">
                         <i class="bi bi-qr-code-scan me-1"></i>Scansiona QR con Camera
@@ -155,6 +158,8 @@
 
 @section('scripts')
 <script src="/js/html5-qrcode.min.js"></script>
+<script src="/js/jsQR.js"></script>
+<script src="/js/qr-photo.js"></script>
 <script>
 let qrScanner = null;
 let lastLot = '';
@@ -219,18 +224,20 @@ document.getElementById('qrPhotoInput').addEventListener('change', async functio
     this.value = '';
     if (!file) return;
     setLoading(true);
-    const fileScanner = new Html5Qrcode('qr-file-reader');
     try {
-        const decodedText = await fileScanner.scanFile(file, false);
+        const decodedText = await decodeQrPhoto(file, 'qr-file-reader');
         setLoading(false);
         doLookup(decodedText);
     } catch (e) {
         setLoading(false);
-        showToast('QR non leggibile nella foto: riprova inquadrandolo da vicino e a fuoco.', 'warning');
-    } finally {
-        try { fileScanner.clear(); } catch (e) {}
+        showToast('QR non leggibile nella foto: avvicinati finché il QR riempie buona parte dell\'inquadratura, tieni fermo il telefono e riprova.', 'warning');
     }
 });
+
+// In photo mode, tell the operator how to take the photo
+if (!liveCameraAvailable()) {
+    document.getElementById('qrPhotoHint').classList.remove('d-none');
+}
 
 // ── Lookup ─────────────────────────────────────────────────────────────────
 function manualLookup() {
