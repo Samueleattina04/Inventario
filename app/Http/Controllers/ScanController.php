@@ -164,7 +164,7 @@ class ScanController extends Controller
             return redirect()->route('location');
         }
 
-        $record = InventoryRecord::createNumbered([
+        $record = InventoryRecord::create([
             'user_id'      => Auth::id(),
             'warehouse_id' => session('warehouse_id'),
             'area_id'      => session('area_id'),

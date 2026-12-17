@@ -130,7 +130,7 @@
                 <table class="table table-hover align-middle mb-0 table-sm detail-table">
                     <thead>
                         <tr>
-                            <th>N.</th>
+                            <th>ID</th>
                             <th>Data/Ora</th>
                             <th>Operatore</th>
                             <th>Magazzino / Area</th>
@@ -143,7 +143,7 @@
                     <tbody>
                         @foreach($details as $record)
                         <tr>
-                            <td class="text-muted small">#{{ $record->display_number }}</td>
+                            <td class="text-muted small">#{{ $record->id }}</td>
                             <td class="small text-nowrap">{{ $record->created_at->format('d/m/Y H:i') }}</td>
                             <td class="small">{{ $record->user?->name }}</td>
                             <td class="small">

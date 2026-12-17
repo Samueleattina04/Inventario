@@ -28,7 +28,7 @@
         <table class="table table-hover align-middle mb-0 table-sm">
             <thead class="table-secondary">
                 <tr>
-                    <th>N.</th>
+                    <th>ID</th>
                     <th>Data/Ora</th>
                     <th>Operatore</th>
                     <th>Magazzino / Area</th>
@@ -45,7 +45,7 @@
             <tbody>
                 @forelse($records as $record)
                 <tr class="text-muted">
-                    <td class="small">#{{ $record->display_number }}</td>
+                    <td class="small">#{{ $record->id }}</td>
                     <td class="text-nowrap small">{{ $record->created_at->format('d/m/Y H:i') }}</td>
                     <td>{{ $record->user?->name }}</td>
                     <td class="small">
@@ -87,7 +87,7 @@
                         </form>
                         @if(auth()->user()->isAdmin())
                         <form method="POST" action="{{ route('admin.inventory.destroy', $record) }}" class="d-inline"
-                              onsubmit="return confirm('Eliminare definitivamente la registrazione #{{ $record->display_number }}?')">
+                              onsubmit="return confirm('Eliminare definitivamente la registrazione #{{ $record->id }}?')">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Elimina">
                                 <i class="bi bi-trash"></i>

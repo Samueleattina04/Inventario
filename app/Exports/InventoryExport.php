@@ -65,7 +65,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
     public function headings(): array
     {
         return [
-            'N.',
+            'ID',
             'Operatore',
             'Data/Ora',
             'Magazzino',
@@ -90,7 +90,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
     public function map($record): array
     {
         return [
-            $record->display_number,
+            $record->id,
             $record->user?->name ?? '',
             $record->created_at?->format('d/m/Y H:i:s') ?? '',
             $record->warehouse?->name ?? '',
