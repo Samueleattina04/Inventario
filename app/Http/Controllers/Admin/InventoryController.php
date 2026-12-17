@@ -145,7 +145,7 @@ class InventoryController extends Controller
                 'subject_id'   => $record->id,
                 'old_values'   => $oldValues,
                 'new_values'   => $newValues,
-                'description'  => "Modifica registrazione #{$record->id} articolo {$record->article_code}",
+                'description'  => "Modifica registrazione #{$record->display_number} articolo {$record->article_code}",
             ]);
         }
 
@@ -160,7 +160,7 @@ class InventoryController extends Controller
             'action'       => 'admin_delete',
             'subject_type' => 'InventoryRecord',
             'subject_id'   => $record->id,
-            'description'  => "Eliminazione registrazione #{$record->id} articolo {$record->article_code} lotto {$record->lot}",
+            'description'  => "Eliminazione registrazione #{$record->display_number} articolo {$record->article_code} lotto {$record->lot}",
         ]);
 
         $record->delete();
@@ -194,7 +194,7 @@ class InventoryController extends Controller
             'action'       => 'admin_hide',
             'subject_type' => 'InventoryRecord',
             'subject_id'   => $record->id,
-            'description'  => "Nascosta registrazione #{$record->id} articolo {$record->article_code}",
+            'description'  => "Nascosta registrazione #{$record->display_number} articolo {$record->article_code}",
         ]);
 
         return back()->with('success', 'Registrazione nascosta.');
@@ -209,7 +209,7 @@ class InventoryController extends Controller
             'action'       => 'admin_unhide',
             'subject_type' => 'InventoryRecord',
             'subject_id'   => $record->id,
-            'description'  => "Ripristinata registrazione #{$record->id} articolo {$record->article_code}",
+            'description'  => "Ripristinata registrazione #{$record->display_number} articolo {$record->article_code}",
         ]);
 
         return back()->with('success', 'Registrazione ripristinata.');
@@ -260,7 +260,7 @@ class InventoryController extends Controller
                   ->orWhere('lot', 'like', "%{$search}%")
                   ->orWhere('esolver_lot', 'like', "%{$search}%")
                   ->orWhere('esolver_article_code', 'like', "%{$search}%")
-                  ->orWhere('id', is_numeric($search) ? $search : null);
+                  ->orWhere('number', ctype_digit(ltrim((string) $search, '#')) ? ltrim($search, '#') : null);
             });
         }
         if ($request->filled('source')) {

@@ -10,7 +10,7 @@ class InventoryRecord extends Model
     use BelongsToInventory;
 
     protected $fillable = [
-        'inventory_id', 'user_id', 'warehouse_id', 'area_id',
+        'inventory_id', 'number', 'user_id', 'warehouse_id', 'area_id',
         'article_code', 'esolver_article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
         'quantity', 'db_source',
         'sample_count', 'sample_weight', 'total_weight', 'tare',
@@ -29,6 +29,15 @@ class InventoryRecord extends Model
     }
 
     /** True when the unit of measure counts pieces (see config inventory.piece_ums) */
+    protected static function booted(): void
+    {
+        static::creating(function (self $record) {
+            if (empty($record->number)) {
+                $record->number = static::nextNumber($record->inventory_id ?? Inventory::currentId());
+            }
+        });
+    }
+
     public static function isPieceUm(?string $um): bool
     {
         $pieces = array_map('strtoupper', config('inventory.piece_ums', []));
@@ -45,6 +54,35 @@ class InventoryRecord extends Model
             return floor((float) $quantity + 1e-9);
         }
         return $quantity;
+    }
+
+    /**
+     * Create a record with the next progressive number of its inventory.
+     * The inventory row is locked, so two operators saving together never get the same number.
+     */
+    public static function createNumbered(array $attributes): self
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($attributes) {
+            $inventoryId = $attributes['inventory_id'] ?? Inventory::currentId();
+            Inventory::whereKey($inventoryId)->lockForUpdate()->first();
+
+            $attributes['inventory_id'] = $inventoryId;
+            $attributes['number'] = static::nextNumber($inventoryId);
+
+            return static::create($attributes);
+        });
+    }
+
+    public static function nextNumber(?int $inventoryId): int
+    {
+        return (int) static::withoutGlobalScope('inventory')
+            ->where('inventory_id', $inventoryId)->max('number') + 1;
+    }
+
+    /** Number shown to people: progressive within the inventory (falls back to the id) */
+    public function getDisplayNumberAttribute(): int
+    {
+        return $this->number ?? $this->id;
     }
 
     public function user()

@@ -15,8 +15,8 @@
     <div class="card-body">
         <form method="GET" action="{{ route('admin.rettifica.index') }}" class="row g-3 align-items-end">
             <div class="col-12 col-md-4">
-                <label class="form-label fw-semibold small">ID Registrazione</label>
-                <input type="number" name="id" class="form-control" placeholder="Inserisci ID registrazione..."
+                <label class="form-label fw-semibold small">N. Registrazione</label>
+                <input type="number" name="id" class="form-control" placeholder="Inserisci il numero (#) della registrazione..."
                        value="{{ request('id') }}" min="1" required>
             </div>
             <div class="col-auto">
@@ -28,7 +28,7 @@
 
 @if($notFound)
     <div class="alert alert-danger">
-        <i class="bi bi-exclamation-triangle-fill me-2"></i>Nessuna registrazione trovata con ID <strong>#{{ request('id') }}</strong>.
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>Nessuna registrazione trovata con numero <strong>#{{ request('id') }}</strong>.
     </div>
 @endif
 
@@ -43,7 +43,7 @@
 {{-- Record info --}}
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-header fw-semibold bg-secondary text-white">
-        <i class="bi bi-info-circle me-2"></i>Registrazione #{{ $record->id }}
+        <i class="bi bi-info-circle me-2"></i>Registrazione #{{ $record->display_number }}
         @if($record->rettified)
             <span class="badge bg-warning text-dark ms-2"><i class="bi bi-pencil-square me-1"></i>Già rettificata</span>
         @endif
@@ -152,7 +152,7 @@
         <div class="modal-content">
             <div class="modal-header bg-warning text-dark">
                 <h5 class="modal-title" id="confirmModalLabel">
-                    <i class="bi bi-exclamation-triangle me-2"></i>Conferma Rettifica #{{ $record->id }}
+                    <i class="bi bi-exclamation-triangle me-2"></i>Conferma Rettifica #{{ $record->display_number }}
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>

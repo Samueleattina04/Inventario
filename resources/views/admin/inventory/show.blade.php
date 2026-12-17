@@ -3,13 +3,13 @@
 @section('title', 'Dettaglio Registrazione')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('admin.inventory.index') }}">Inventario</a></li>
-    <li class="breadcrumb-item active">#{{ $record->id }}</li>
+    <li class="breadcrumb-item active">#{{ $record->display_number }}</li>
 @endsection
 
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="fw-bold mb-0">
-        <i class="bi bi-card-text me-2 text-primary"></i>Registrazione #{{ $record->id }}
+        <i class="bi bi-card-text me-2 text-primary"></i>Registrazione #{{ $record->display_number }}
         @if($record->rettified)
             <span class="badge bg-warning text-dark ms-2 fs-6"><i class="bi bi-pencil-square me-1"></i>Rettificata</span>
         @endif
@@ -27,7 +27,7 @@
             </button>
         </form>
         @endif
-        <a href="{{ route('admin.rettifica.index', ['id' => $record->id]) }}" class="btn btn-outline-warning btn-sm">
+        <a href="{{ route('admin.rettifica.index', ['id' => $record->display_number]) }}" class="btn btn-outline-warning btn-sm">
             <i class="bi bi-pencil-square me-1"></i>Rettifica
         </a>
         <a href="{{ route('admin.inventory.index') }}" class="btn btn-outline-secondary btn-sm">

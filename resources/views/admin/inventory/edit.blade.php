@@ -3,13 +3,13 @@
 @section('title', 'Modifica Registrazione')
 @section('breadcrumb')
     <li class="breadcrumb-item"><a href="{{ route('admin.inventory.index') }}">Inventario</a></li>
-    <li class="breadcrumb-item"><a href="{{ route('admin.inventory.show', $record) }}">#{{ $record->id }}</a></li>
+    <li class="breadcrumb-item"><a href="{{ route('admin.inventory.show', $record) }}">#{{ $record->display_number }}</a></li>
     <li class="breadcrumb-item active">Modifica</li>
 @endsection
 
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="fw-bold mb-0"><i class="bi bi-pencil-square me-2 text-warning"></i>Modifica Registrazione #{{ $record->id }}</h4>
+    <h4 class="fw-bold mb-0"><i class="bi bi-pencil-square me-2 text-warning"></i>Modifica Registrazione #{{ $record->display_number }}</h4>
     <a href="{{ route('admin.inventory.show', $record) }}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left me-1"></i>Annulla
     </a>

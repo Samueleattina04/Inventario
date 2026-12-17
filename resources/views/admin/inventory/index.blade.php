@@ -134,7 +134,7 @@
         <table class="table table-hover align-middle mb-0 table-sm">
             <thead class="table-dark">
                 <tr>
-                    <th>ID</th>
+                    <th>N.</th>
                     <th>Data/Ora</th>
                     <th>Operatore</th>
                     <th>Magazzino / Area</th>
@@ -151,7 +151,7 @@
             <tbody>
                 @forelse($records as $record)
                 <tr>
-                    <td class="text-muted small">#{{ $record->id }}</td>
+                    <td class="text-muted small">#{{ $record->display_number }}</td>
                     <td class="text-nowrap small">{{ $record->created_at->format('d/m/Y H:i') }}</td>
                     <td>{{ $record->user?->name }}</td>
                     <td class="small">
@@ -197,7 +197,7 @@
                             <i class="bi bi-pencil"></i>
                         </a>
                         <form method="POST" action="{{ route('admin.inventory.hide', $record) }}" class="d-inline"
-                              onsubmit="return confirm('Nascondere la registrazione #{{ $record->id }}?')">
+                              onsubmit="return confirm('Nascondere la registrazione #{{ $record->display_number }}?')">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-outline-secondary" title="Nascondi">
                                 <i class="bi bi-eye-slash"></i>
@@ -205,7 +205,7 @@
                         </form>
                         @if(auth()->user()->isAdmin())
                         <form method="POST" action="{{ route('admin.inventory.destroy', $record) }}" class="d-inline"
-                              onsubmit="return confirm('Eliminare la registrazione #{{ $record->id }}?')">
+                              onsubmit="return confirm('Eliminare la registrazione #{{ $record->display_number }}?')">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-sm btn-outline-danger" title="Elimina">
                                 <i class="bi bi-trash"></i>

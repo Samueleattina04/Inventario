@@ -16,7 +16,9 @@ class RettificaController extends Controller
         $notFound = false;
 
         if ($request->filled('id')) {
-            $record = InventoryRecord::with(['user', 'warehouse', 'area'])->find($request->id);
+            // "N. registrazione" = progressive number within the inventory being viewed
+            $record = InventoryRecord::with(['user', 'warehouse', 'area'])
+                ->where('number', ltrim((string) $request->id, '#'))->first();
             if (! $record) {
                 $notFound = true;
             }
@@ -48,7 +50,7 @@ class RettificaController extends Controller
         );
 
         if (! $hasChanges) {
-            return redirect()->route('admin.rettifica.index', ['id' => $record->id])
+            return redirect()->route('admin.rettifica.index', ['id' => $record->display_number])
                 ->with('info', 'Nessuna modifica rilevata.');
         }
 
@@ -61,10 +63,10 @@ class RettificaController extends Controller
             'subject_id'   => $record->id,
             'old_values'   => $oldValues,
             'new_values'   => $newValues,
-            'description'  => "Rettifica registrazione #{$record->id} articolo {$record->article_code}",
+            'description'  => "Rettifica registrazione #{$record->display_number} articolo {$record->article_code}",
         ]);
 
         return redirect()->route('admin.rettifica.index')
-            ->with('success', "Rettifica #{$record->id} (articolo {$record->article_code}) salvata.");
+            ->with('success', "Rettifica #{$record->display_number} (articolo {$record->article_code}) salvata.");
     }
 }
