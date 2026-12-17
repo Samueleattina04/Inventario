@@ -79,6 +79,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('warehouses/{warehouse}/areas/{area}',    [WarehouseController::class, 'updateArea'])->name('warehouses.areas.update');
     Route::delete('warehouses/{warehouse}/areas/{area}', [WarehouseController::class, 'destroyArea'])->name('warehouses.areas.destroy');
 
+    Route::post('warehouses/{warehouse}/areas/{area}/positions',              [WarehouseController::class, 'storePosition'])->name('warehouses.positions.store');
+    Route::put('warehouses/{warehouse}/areas/{area}/positions/{position}',    [WarehouseController::class, 'updatePosition'])->name('warehouses.positions.update');
+    Route::delete('warehouses/{warehouse}/areas/{area}/positions/{position}', [WarehouseController::class, 'destroyPosition'])->name('warehouses.positions.destroy');
+
     Route::delete('/inventory/{record}',   [InventoryController::class, 'destroy'])->name('inventory.destroy');
 
     Route::get('/api/active-operators', [DashboardController::class, 'activeOperators'])->name('api.active-operators');

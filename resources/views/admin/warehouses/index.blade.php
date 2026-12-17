@@ -7,7 +7,7 @@
 
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Magazzini e Aree</h4>
+    <h4 class="fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Magazzini, Aree e Postazioni</h4>
     <div class="d-flex flex-wrap gap-2">
         <a href="{{ route('admin.warehouses.export') }}" class="btn btn-success">
             <i class="bi bi-file-earmark-excel me-1"></i>Esporta Excel
@@ -53,13 +53,18 @@
     </div>
     <div class="card-body p-0">
         @if($warehouse->areas->count())
+        @if($warehouse->areas->count() >= 12)
+        <div class="px-3 pt-3">
+            <input type="text" class="form-control form-control-sm area-filter" placeholder="Cerca area o postazione in {{ $warehouse->name }}…" autocomplete="off">
+        </div>
+        @endif
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light"><tr>
-                <th>Area</th><th>Codice</th><th>Stato</th><th class="text-end">Azioni</th>
+                <th>Area</th><th>Codice</th><th>Stato</th><th>Postazioni</th><th class="text-end">Azioni</th>
             </tr></thead>
             <tbody>
                 @foreach($warehouse->areas as $area)
-                <tr>
+                <tr class="area-row" data-search="{{ mb_strtolower($area->name . ' ' . $area->code . ' ' . $area->positions->pluck('name')->implode(' ')) }}">
                     <td class="fw-semibold">{{ $area->name }}</td>
                     <td><code>{{ $area->code }}</code></td>
                     <td>
@@ -68,6 +73,12 @@
                         @else
                             <span class="badge bg-secondary">Disattiva</span>
                         @endif
+                    </td>
+                    <td>
+                        <button type="button" class="btn btn-sm {{ $area->positions->count() ? 'btn-outline-dark' : 'btn-outline-secondary' }}"
+                                data-bs-toggle="collapse" data-bs-target="#positions-{{ $area->id }}">
+                            <i class="bi bi-grid-3x3-gap me-1"></i>{{ $area->positions->count() ?: 'Nessuna' }}
+                        </button>
                     </td>
                     <td class="text-end">
                         <button class="btn btn-sm btn-outline-primary me-1 btn-edit-area"
@@ -82,6 +93,53 @@
                               class="d-inline" onsubmit="return confirm('Eliminare area {{ addslashes($area->name) }}?')">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                <tr class="collapse positions-row {{ (int) request('area') === $area->id ? 'show' : '' }}" id="positions-{{ $area->id }}" data-area-row>
+                    <td colspan="5" class="bg-light ps-4">
+                        <div class="small fw-semibold mb-2"><i class="bi bi-grid-3x3-gap me-1"></i>Postazioni di {{ $area->name }}</div>
+                        @if($area->positions->count())
+                        <table class="table table-sm table-bordered bg-white mb-2">
+                            <thead><tr><th>Postazione</th><th style="width:110px">Codice</th><th style="width:90px">Stato</th><th class="text-end" style="width:100px"></th></tr></thead>
+                            <tbody>
+                            @foreach($area->positions as $position)
+                                <tr>
+                                    <td>{{ $position->name }}</td>
+                                    <td><code>{{ $position->code }}</code></td>
+                                    <td>
+                                        @if($position->active)
+                                            <span class="badge bg-success">Attiva</span>
+                                        @else
+                                            <span class="badge bg-secondary">Disattiva</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 btn-edit-position"
+                                                data-name="{{ $position->name }}" data-code="{{ $position->code }}"
+                                                data-active="{{ $position->active ? '1' : '0' }}"
+                                                data-update-url="{{ route('admin.warehouses.positions.update', [$warehouse, $area, $position]) }}">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <form method="POST" action="{{ route('admin.warehouses.positions.destroy', [$warehouse, $area, $position]) }}"
+                                              class="d-inline" onsubmit="return confirm('Eliminare la postazione {{ addslashes($position->name) }}?')">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                        @else
+                        <div class="small text-muted mb-2">Nessuna postazione: l'operatore sceglie solo l'area.</div>
+                        @endif
+                        <form method="POST" action="{{ route('admin.warehouses.positions.store', [$warehouse, $area]) }}" class="row g-2 align-items-center">
+                            @csrf
+                            <div class="col-sm-6"><input type="text" name="name" class="form-control form-control-sm" placeholder="Nuova postazione (es. Scaffale A1)" required></div>
+                            <div class="col-sm-3"><input type="text" name="code" class="form-control form-control-sm" placeholder="Codice (facoltativo)" style="text-transform:uppercase"></div>
+                            <input type="hidden" name="active" value="1">
+                            <div class="col-sm-3 d-grid"><button type="submit" class="btn btn-sm btn-success"><i class="bi bi-plus me-1"></i>Aggiungi</button></div>
                         </form>
                     </td>
                 </tr>
@@ -124,7 +182,9 @@
                         Usa lo stesso formato del file <strong>Esporta Excel</strong>: una riga per area, con il magazzino ripetuto su ogni riga
                         (un magazzino senza aree ha una riga con le colonne dell'area vuote).
                         <ul class="mb-0 mt-2 ps-3">
-                            <li>Magazzini e aree sono riconosciuti dal <strong>codice</strong>: un codice nuovo crea un magazzino o un'area.</li>
+                            <li>Magazzini e aree sono riconosciuti dal <strong>codice</strong>: un codice nuovo crea un magazzino o un'area.
+                                Se il codice di un'area o di una postazione è vuoto, vengono riconosciute dal <strong>nome</strong>; se non esistono, il codice viene assegnato in automatico.</li>
+                            <li>Le colonne <strong>Postazione</strong> (scaffale, fila…) sono facoltative: una riga per postazione, con magazzino e area ripetuti.</li>
                             <li>Le colonne Sì/No accettano <code>SI</code> o <code>NO</code>. Una cella vuota lascia il valore attuale.</li>
                             <li>Quello che non c'è nel file <strong>non viene eliminato</strong>.</li>
                         </ul>
@@ -171,6 +231,39 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
                     <button type="submit" class="btn btn-success"><i class="bi bi-plus-circle me-1"></i>Aggiungi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{{-- Edit Position Modal --}}
+<div class="modal fade" id="modal-edit-position" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="POST" id="form-edit-position" action="">
+                @csrf @method('PUT')
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Modifica Postazione</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Nome <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="edit-position-name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
+                        <input type="text" name="code" id="edit-position-code" class="form-control" required style="text-transform:uppercase">
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="active" value="1" id="edit-position-active">
+                        <label class="form-check-label" for="edit-position-active">Postazione attiva</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annulla</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Salva</button>
                 </div>
             </form>
         </div>
@@ -234,5 +327,32 @@ document.querySelectorAll('.btn-edit-area').forEach(function(btn) {
         new bootstrap.Modal(document.getElementById('modal-edit-area')).show();
     });
 });
+
+document.querySelectorAll('.btn-edit-position').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        document.getElementById('form-edit-position').action = this.dataset.updateUrl;
+        document.getElementById('edit-position-name').value = this.dataset.name;
+        document.getElementById('edit-position-code').value = this.dataset.code;
+        document.getElementById('edit-position-active').checked = this.dataset.active === '1';
+        new bootstrap.Modal(document.getElementById('modal-edit-position')).show();
+    });
+});
+
+// Filter the areas of a warehouse (by area name, code or one of its positions)
+document.querySelectorAll('.area-filter').forEach(function(input) {
+    input.addEventListener('input', function() {
+        const words = this.value.toLowerCase().split(/\s+/).filter(Boolean);
+        this.closest('.card-body').querySelectorAll('tr.area-row').forEach(function(row) {
+            const match = words.every(w => row.dataset.search.includes(w));
+            row.classList.toggle('d-none', !match);
+            const positions = row.nextElementSibling;
+            if (positions && positions.hasAttribute('data-area-row') && !match) positions.classList.remove('show');
+        });
+    });
+});
+
+// Back from saving a position: scroll to its area
+const openPositions = document.querySelector('.positions-row.show');
+if (openPositions) openPositions.scrollIntoView({ block: 'center' });
 </script>
 @endsection

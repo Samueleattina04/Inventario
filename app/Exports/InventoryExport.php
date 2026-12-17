@@ -15,7 +15,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
 
     public function query()
     {
-        $query = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $query = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', false)
             ->orderBy('created_at');
 
@@ -45,7 +45,8 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
                 $q->where('article_code', 'like', "%{$search}%")
                   ->orWhere('lot', 'like', "%{$search}%")
                   ->orWhere('esolver_lot', 'like', "%{$search}%")
-                  ->orWhere('esolver_article_code', 'like', "%{$search}%");
+                  ->orWhere('esolver_article_code', 'like', "%{$search}%")
+                  ->orWhereHas('position', fn($p) => $p->where('name', 'like', "%{$search}%"));
             });
         }
         if (! empty($this->filters['source'])) {
@@ -70,6 +71,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             'Data/Ora',
             'Magazzino',
             'Area',
+            'Postazione',
             'Codice Articolo',
             'Codice Esolver',
             'Descrizione',
@@ -95,6 +97,7 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $record->created_at?->format('d/m/Y H:i:s') ?? '',
             $record->warehouse?->name ?? '',
             $record->area?->name ?? '',
+            $record->position?->name ?? '',
             $record->article_code,
             $record->esolver_article_code ?? '',
             $record->description,

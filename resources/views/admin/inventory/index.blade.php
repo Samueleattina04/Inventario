@@ -156,7 +156,7 @@
                     <td>{{ $record->user?->name }}</td>
                     <td class="small">
                         <div class="fw-semibold">{{ $record->warehouse?->name }}</div>
-                        <div class="text-muted">{{ $record->area?->name }}</div>
+                        <div class="text-muted">{{ $record->area_label }}</div>
                     </td>
                     <td>
                         <code class="small">{{ $record->article_code }}</code>

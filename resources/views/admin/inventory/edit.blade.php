@@ -125,6 +125,13 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="mb-3" id="edit-position-wrap">
+                        <label class="form-label fw-semibold">Postazione</label>
+                        <select name="position_id" id="edit-position" class="form-select @error('position_id') is-invalid @enderror">
+                            <option value="">— Nessuna postazione —</option>
+                        </select>
+                        @error('position_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
                 </div>
             </div>
 
@@ -268,6 +275,36 @@ warehouseSelect.addEventListener('change', function() {
 
 // Init on page load (keep current area selected)
 updateAreas();
+
+// Area → position dropdown (shown only for areas with positions)
+const areaPositions = @json($warehouses->flatMap(fn($wh) => $wh->activeAreas)->mapWithKeys(fn($a) => [
+    $a->id => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values()
+]));
+const positionSelect    = document.getElementById('edit-position');
+const positionWrap      = document.getElementById('edit-position-wrap');
+const currentPosition   = @json($record->position ? ['id' => $record->position->id, 'name' => $record->position->name, 'area' => $record->position->area_id] : null);
+let currentPositionId   = {{ old('position_id', $record->position_id) ?? 'null' }};
+
+function updatePositions() {
+    const areaId = parseInt(areaSelect.value);
+    const list   = (areaPositions[areaId] || []).slice();
+    // Keep showing the record's position even if it was deactivated later
+    if (currentPosition && currentPosition.area === areaId && !list.some(p => p.id === currentPosition.id)) {
+        list.unshift({ id: currentPosition.id, name: currentPosition.name + ' (non attiva)' });
+    }
+    positionSelect.innerHTML = '<option value="">— Nessuna postazione —</option>';
+    list.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === currentPositionId) opt.selected = true;
+        positionSelect.appendChild(opt);
+    });
+    positionWrap.style.display = list.length ? '' : 'none';
+}
+areaSelect.addEventListener('change', function () { currentPositionId = null; updatePositions(); });
+warehouseSelect.addEventListener('change', function () { currentPositionId = null; updatePositions(); });
+updatePositions();
 
 const PIECE_UMS = @json(array_map('strtoupper', config('inventory.piece_ums', [])));
 function isPieceUm(um) {

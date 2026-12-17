@@ -64,7 +64,7 @@
             </div>
             <div class="col-6 col-md-3">
                 <div class="text-muted small">Area</div>
-                <div class="fw-semibold">{{ $record->area?->name ?? '—' }}</div>
+                <div class="fw-semibold">{{ $record->area_label ?: '—' }}</div>
             </div>
         </div>
     </div>

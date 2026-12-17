@@ -148,7 +148,7 @@
                             <td class="small">{{ $record->user?->name }}</td>
                             <td class="small">
                                 <div class="fw-semibold">{{ $record->warehouse?->name }}</div>
-                                <div class="text-muted">{{ $record->area?->name }}</div>
+                                <div class="text-muted">{{ $record->area_label }}</div>
                             </td>
                             <td class="small">{{ $record->lot ?: '—' }}</td>
                             <td class="small text-nowrap">

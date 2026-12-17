@@ -20,7 +20,7 @@ class InventoryController extends Controller
         request()->session()->save();
 
         $query = $this->applyFilters(
-            InventoryRecord::with(['user', 'warehouse', 'area'])->where('hidden', false)->orderByDesc('created_at'),
+            InventoryRecord::with(['user', 'warehouse', 'area', 'position'])->where('hidden', false)->orderByDesc('created_at'),
             $request
         );
 
@@ -51,7 +51,7 @@ class InventoryController extends Controller
         // Lot details for the articles on this page only
         $codes      = $articles->pluck('article_code');
         $lotDetails = $this->applyFilters(
-                InventoryRecord::with(['warehouse', 'area', 'user'])->where('hidden', false)->orderBy('article_code')->orderByDesc('created_at'),
+                InventoryRecord::with(['warehouse', 'area', 'position', 'user'])->where('hidden', false)->orderBy('article_code')->orderByDesc('created_at'),
                 $request
             )
             ->whereIn('article_code', $codes)
@@ -63,7 +63,7 @@ class InventoryController extends Controller
 
     public function show(InventoryRecord $record)
     {
-        $record->load(['user', 'warehouse', 'area']);
+        $record->load(['user', 'warehouse', 'area', 'position']);
         $rettificaLogs = \App\Models\ActivityLog::with('user')
             ->where('action', 'rettifica')
             ->where('subject_id', $record->id)
@@ -74,8 +74,8 @@ class InventoryController extends Controller
 
     public function edit(InventoryRecord $record)
     {
-        $record->load(['user', 'warehouse', 'area']);
-        $warehouses = Warehouse::orderBy('name')->get()->load('activeAreas');
+        $record->load(['user', 'warehouse', 'area', 'position']);
+        $warehouses = Warehouse::orderBy('name')->get()->load(['activeAreas' => fn($q) => $q->orderBy('name'), 'activeAreas.activePositions' => fn($q) => $q->orderBy('name')]);
         return view('admin.inventory.edit', compact('record', 'warehouses'));
     }
 
@@ -88,6 +88,7 @@ class InventoryController extends Controller
         $request->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
             'area_id'      => 'nullable|exists:areas,id',
+            'position_id'  => 'nullable|exists:positions,id',
             'article_code' => 'required|string|max:255',
             'description'  => 'nullable|string|max:500',
             'um'           => 'nullable|string|max:50',
@@ -110,7 +111,16 @@ class InventoryController extends Controller
             'quantity.min'          => 'La quantità non può essere negativa.',
         ]);
 
-        $fields = ['warehouse_id', 'area_id', 'article_code', 'description', 'um',
+        // The position must belong to the chosen area
+        if ($request->filled('position_id')
+            && ! \App\Models\Position::where('id', $request->position_id)->where('area_id', $request->area_id)->exists()) {
+            return back()->withErrors(['position_id' => 'La postazione non appartiene all\'area scelta.'])->withInput();
+        }
+        if (! $request->filled('area_id')) {
+            $request->merge(['position_id' => null]);
+        }
+
+        $fields = ['warehouse_id', 'area_id', 'position_id', 'article_code', 'description', 'um',
                    'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
                    'total_weight', 'tare', 'notes'];
 
@@ -119,21 +129,23 @@ class InventoryController extends Controller
             $fields[] = 'db_source';
         }
 
-        $record->load('warehouse', 'area');
+        $record->load('warehouse', 'area', 'position');
         $oldValues = $record->only($fields);
         $oldValues['warehouse_name'] = $record->warehouse?->name;
         $oldValues['area_name']      = $record->area?->name;
+        $oldValues['position_name']  = $record->position?->name;
 
         $request->merge(['quantity' => InventoryRecord::normalizeQuantity(
             $request->quantity, $request->um, $request->filled('sample_count')
         )]);
 
         $record->update($request->only($fields));
-        $record->load('warehouse', 'area');
+        $record->load('warehouse', 'area', 'position');
 
         $newValues = $record->fresh()->only($fields);
         $newValues['warehouse_name'] = $record->warehouse?->name;
         $newValues['area_name']      = $record->area?->name;
+        $newValues['position_name']  = $record->position?->name;
 
         $hasChanges = array_filter(array_keys($oldValues), fn($k) => ($oldValues[$k] ?? null) != ($newValues[$k] ?? null));
 
@@ -173,7 +185,7 @@ class InventoryController extends Controller
     {
         request()->session()->save();
 
-        $records    = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $records    = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', true)
             ->orderByDesc('created_at')
             ->paginate(30)
@@ -260,6 +272,7 @@ class InventoryController extends Controller
                   ->orWhere('lot', 'like', "%{$search}%")
                   ->orWhere('esolver_lot', 'like', "%{$search}%")
                   ->orWhere('esolver_article_code', 'like', "%{$search}%")
+                  ->orWhereHas('position', fn($p) => $p->where('name', 'like', "%{$search}%"))
                   ->orWhere('id', is_numeric($search) ? $search : null);
             });
         }

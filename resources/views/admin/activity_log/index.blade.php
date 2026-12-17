@@ -135,6 +135,7 @@
                                         'notes'          => 'Note',
                                         'warehouse_name' => 'Magazzino',
                                         'area_name'      => 'Area',
+                                        'position_name'  => 'Postazione',
                                         'sample_count'   => 'Pezzi campione',
                                         'sample_weight'  => 'Peso campione (kg)',
                                         'total_weight'   => 'Peso totale (kg)',

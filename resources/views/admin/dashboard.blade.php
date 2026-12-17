@@ -251,7 +251,7 @@
                             <small class="text-muted">{{ Str::limit($record->description, 30) }}</small>
                         </td>
                         <td>
-                            <small>{{ $record->warehouse?->name }} / {{ $record->area?->name }}</small>
+                            <small>{{ $record->warehouse?->name }} / {{ $record->area_label }}</small>
                         </td>
                         <td class="text-end fw-bold">
                             {{ number_format($record->quantity, 2, ',', '.') }}

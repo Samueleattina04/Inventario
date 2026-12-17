@@ -72,7 +72,7 @@
                                         <td>
                                             <span class="text-nowrap">{{ $record->warehouse?->name ?? '—' }}</span>
                                             @if($record->area)
-                                                <br><small class="text-muted">{{ $record->area->name }}</small>
+                                                <br><small class="text-muted">{{ $record->area_label }}</small>
                                             @endif
                                         </td>
                                         <td>

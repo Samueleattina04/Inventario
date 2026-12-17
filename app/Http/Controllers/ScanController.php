@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Area;
 use App\Models\InventoryRecord;
+use App\Models\Position;
 use App\Models\Warehouse;
 use App\Services\ArticleLookupService;
 use Illuminate\Http\Request;
@@ -14,7 +15,10 @@ class ScanController extends Controller
     public function location()
     {
         $warehouses = Warehouse::where('active', true)
-            ->with(['activeAreas' => fn($q) => $q->orderBy('name')])
+            ->with([
+                'activeAreas' => fn($q) => $q->orderBy('name'),
+                'activeAreas.activePositions' => fn($q) => $q->orderBy('name'),
+            ])
             ->orderBy('name')
             ->get();
 
@@ -26,6 +30,7 @@ class ScanController extends Controller
         $request->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
             'area_id'      => 'nullable|exists:areas,id',
+            'position_id'  => 'nullable|exists:positions,id',
         ]);
 
         $warehouse = Warehouse::with('activeAreas')->findOrFail($request->warehouse_id);
@@ -43,20 +48,49 @@ class ScanController extends Controller
                 ->firstOrFail();
         }
 
+        // An area with positions (shelves, rows…) needs one of them
+        $position = null;
+        if ($area && $area->activePositions()->exists()) {
+            if (! $request->filled('position_id')) {
+                return back()->withErrors(['position_id' => 'Seleziona una postazione.'])->withInput();
+            }
+            $position = Position::where('id', $request->position_id)
+                ->where('area_id', $area->id)
+                ->where('active', true)
+                ->firstOrFail();
+        }
+
         session([
             'warehouse_id'   => $warehouse->id,
             'warehouse_name' => $warehouse->name,
             'area_id'        => $area?->id,
-            'area_name'      => $area?->name ?? '',
+            'position_id'    => $position?->id,
+            // Shown as "Area › Postazione" on the operator screens
+            'area_name'      => $area ? $area->name . ($position ? ' › ' . $position->name : '') : '',
         ]);
 
         return redirect()->route('scan');
+    }
+
+    /** The chosen area got positions after the operator picked it: a position must be chosen first */
+    private function missingPosition()
+    {
+        $areaId = session('area_id');
+        if ($areaId && ! session('position_id')
+            && Position::where('area_id', $areaId)->where('active', true)->exists()) {
+            return redirect()->route('location')
+                ->withErrors(['position_id' => 'Quest\'area ora ha delle postazioni: seleziona la postazione in cui ti trovi.']);
+        }
+        return null;
     }
 
     public function scanner()
     {
         if (! session('warehouse_id')) {
             return redirect()->route('location');
+        }
+        if ($redirect = $this->missingPosition()) {
+            return $redirect;
         }
 
         $warehouseName = session('warehouse_name');
@@ -90,6 +124,9 @@ class ScanController extends Controller
     {
         if (! session('warehouse_id')) {
             return redirect()->route('location');
+        }
+        if ($redirect = $this->missingPosition()) {
+            return $redirect;
         }
 
         $areaId = session('area_id');
@@ -126,7 +163,7 @@ class ScanController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
 
-        $records = \App\Models\InventoryRecord::with(['warehouse', 'area'])
+        $records = \App\Models\InventoryRecord::with(['warehouse', 'area', 'position'])
             ->where('user_id', Auth::id())
             ->when($search !== '', function ($query) use ($search) {
                 // Each word must match one of the fields (e.g. "pasta brolo")
@@ -139,7 +176,8 @@ class ScanController extends Controller
                           ->orWhere('esolver_lot', 'like', $like)
                           ->orWhere('notes', 'like', $like)
                           ->orWhereHas('warehouse', fn($w) => $w->where('name', 'like', $like))
-                          ->orWhereHas('area', fn($a) => $a->where('name', 'like', $like));
+                          ->orWhereHas('area', fn($a) => $a->where('name', 'like', $like))
+                          ->orWhereHas('position', fn($p) => $p->where('name', 'like', $like));
                     });
                 }
             })
@@ -181,11 +219,11 @@ class ScanController extends Controller
         if (! session('warehouse_id')) {
             return redirect()->route('location');
         }
-
         $record = InventoryRecord::create([
             'user_id'      => Auth::id(),
             'warehouse_id' => session('warehouse_id'),
             'area_id'      => session('area_id'),
+            'position_id'  => session('position_id'),
             'article_code' => $request->article_code,
             'description'  => $request->description,
             'um'           => $request->um,

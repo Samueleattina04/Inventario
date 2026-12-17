@@ -131,7 +131,7 @@
                     </tr>
                     <tr>
                         <th class="text-muted">Area</th>
-                        <td>{{ $record->area?->name ?? '—' }}</td>
+                        <td>{{ $record->area_label ?: '—' }}</td>
                     </tr>
                     @if($record->sample_count)
                     <tr>

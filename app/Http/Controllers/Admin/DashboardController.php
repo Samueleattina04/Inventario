@@ -26,7 +26,7 @@ class DashboardController extends Controller
             ->orderByDesc('inventory_records_count')
             ->get();
 
-        $lastRecords = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $lastRecords = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', false)
             ->orderByDesc('created_at')
             ->limit(20)
@@ -83,7 +83,7 @@ class DashboardController extends Controller
 
         $lastRecordIds = InventoryRecord::whereIn('user_id', $ids)
             ->groupBy('user_id')->selectRaw('MAX(id) as id')->pluck('id');
-        $lastRecords = InventoryRecord::with(['warehouse', 'area'])->whereIn('id', $lastRecordIds)->get()->keyBy('user_id');
+        $lastRecords = InventoryRecord::with(['warehouse', 'area', 'position'])->whereIn('id', $lastRecordIds)->get()->keyBy('user_id');
 
         $onlineSince = now()->subMinutes(self::ONLINE_MINUTES)->getTimestamp();
 
@@ -99,7 +99,7 @@ class DashboardController extends Controller
                 'last_record' => $last ? [
                     'when'     => $last->created_at?->format('d/m H:i'),
                     'article'  => $last->article_code,
-                    'location' => trim(($last->warehouse?->name ?? '') . ($last->area ? ' / ' . $last->area->name : '')),
+                    'location' => trim(($last->warehouse?->name ?? '') . ($last->area ? ' / ' . $last->area_label : '')),
                 ] : null,
             ];
         })->sortByDesc(fn($r) => [$r['online'], $r['today_count']])->values();
@@ -121,7 +121,7 @@ class DashboardController extends Controller
         $todayCount = InventoryRecord::where('hidden', false)->whereDate('created_at', today())->count();
         $totalCount = InventoryRecord::where('hidden', false)->count();
 
-        $lastRecords = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $lastRecords = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', false)
             ->orderByDesc('created_at')
             ->limit(10)
@@ -133,7 +133,7 @@ class DashboardController extends Controller
                 'quantity'     => $r->quantity,
                 'operator'     => $r->user?->name,
                 'warehouse'    => $r->warehouse?->name,
-                'area'         => $r->area?->name,
+                'area'         => $r->area_label,
                 'created_at'   => $r->created_at?->format('d/m/Y H:i'),
             ]);
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Area;
+use App\Models\Position;
 use App\Models\Warehouse;
 use App\Services\WarehouseImportService;
 use Illuminate\Http\Request;
@@ -23,7 +24,10 @@ class WarehouseController extends Controller
 
         request()->session()->save();
 
-        $warehouses = Warehouse::with(['areas' => fn($q) => $q->orderBy('name')])
+        $warehouses = Warehouse::with([
+                'areas' => fn($q) => $q->orderBy('name'),
+                'areas.positions' => fn($q) => $q->orderBy('name'),
+            ])
             ->orderBy('name')
             ->get();
         return view('admin.warehouses.index', compact('warehouses', 'importPreview'));
@@ -76,7 +80,11 @@ class WarehouseController extends Controller
                 ->with('error', 'Anteprima scaduta o già usata: importa di nuovo il file.');
         }
 
-        $done = $service->apply($preview['changes'], (array) $request->input('changes', []));
+        // Selected ids come as one JSON field (hundreds of checkboxes could exceed max_input_vars)
+        $selected = $request->filled('selected')
+            ? (array) json_decode((string) $request->input('selected'), true)
+            : (array) $request->input('changes', []);
+        $done = $service->apply($preview['changes'], array_filter($selected, 'is_string'));
         $request->session()->forget(self::IMPORT_SESSION_KEY);
 
         $parts = array_filter([
@@ -84,7 +92,9 @@ class WarehouseController extends Controller
             $done['update_warehouse'] ? "{$done['update_warehouse']} magazzini modificati" : null,
             $done['create_area'] ? "{$done['create_area']} aree create" : null,
             $done['update_area'] ? "{$done['update_area']} aree modificate" : null,
-            $done['skipped'] ? "{$done['skipped']} aree saltate (magazzino non creato)" : null,
+            $done['create_position'] ? "{$done['create_position']} postazioni create" : null,
+            $done['update_position'] ? "{$done['update_position']} postazioni modificate" : null,
+            $done['skipped'] ? "{$done['skipped']} righe saltate (magazzino o area non creati)" : null,
         ]);
 
         return redirect()->route('admin.warehouses.index')
@@ -194,5 +204,75 @@ class WarehouseController extends Controller
         $area->delete();
         return redirect()->route('admin.warehouses.index')
             ->with('success', 'Area eliminata con successo.');
+    }
+
+    // ---- Positions (shelves, rows…) inside an area ----
+
+    private function checkArea(Warehouse $warehouse, Area $area, ?Position $position = null): void
+    {
+        abort_if($area->warehouse_id !== $warehouse->id, 404);
+        abort_if($position && $position->area_id !== $area->id, 404);
+    }
+
+    public function storePosition(Request $request, Warehouse $warehouse, Area $area)
+    {
+        $this->checkArea($warehouse, $area);
+        $request->validate([
+            'name'   => 'required|string|max:255',
+            'code'   => 'nullable|string|max:50',
+            'active' => 'boolean',
+        ]);
+
+        $code = strtoupper(trim((string) $request->code)) ?: Position::nextCode($area->id);
+        if ($area->positions()->where('code', $code)->exists()) {
+            return back()->with('error', "Nell'area {$area->name} esiste già una postazione con codice {$code}.");
+        }
+
+        $area->positions()->create([
+            'name'   => trim($request->name),
+            'code'   => $code,
+            'active' => $request->boolean('active', true),
+        ]);
+
+        return redirect()->route('admin.warehouses.index', ['area' => $area->id])
+            ->with('success', 'Postazione creata.');
+    }
+
+    public function updatePosition(Request $request, Warehouse $warehouse, Area $area, Position $position)
+    {
+        $this->checkArea($warehouse, $area, $position);
+        $request->validate([
+            'name'   => 'required|string|max:255',
+            'code'   => 'required|string|max:50',
+            'active' => 'boolean',
+        ]);
+
+        $code = strtoupper(trim($request->code));
+        if ($area->positions()->where('code', $code)->where('id', '!=', $position->id)->exists()) {
+            return back()->with('error', "Nell'area {$area->name} esiste già una postazione con codice {$code}.");
+        }
+
+        $position->update([
+            'name'   => trim($request->name),
+            'code'   => $code,
+            'active' => $request->boolean('active'),
+        ]);
+
+        return redirect()->route('admin.warehouses.index', ['area' => $area->id])
+            ->with('success', 'Postazione aggiornata.');
+    }
+
+    public function destroyPosition(Warehouse $warehouse, Area $area, Position $position)
+    {
+        $this->checkArea($warehouse, $area, $position);
+
+        if ($position->inventoryRecords()->withoutGlobalScope('inventory')->exists()) {
+            return redirect()->route('admin.warehouses.index', ['area' => $area->id])
+                ->with('error', "La postazione {$position->name} ha delle registrazioni: disattivala invece di eliminarla.");
+        }
+        $position->delete();
+
+        return redirect()->route('admin.warehouses.index', ['area' => $area->id])
+            ->with('success', 'Postazione eliminata.');
     }
 }

@@ -10,7 +10,7 @@ class ViewerController extends Controller
 {
     public function index(Request $request)
     {
-        $query = InventoryRecord::with(['warehouse', 'area', 'user'])
+        $query = InventoryRecord::with(['warehouse', 'area', 'position', 'user'])
             ->where('hidden', false);
 
         $search  = $request->filled('search') ? trim($request->search) : null;
@@ -27,7 +27,7 @@ class ViewerController extends Controller
 
             $esolver = EsolverReference::where('article_code', $search)->first();
 
-            $details = InventoryRecord::with(['warehouse', 'area', 'user'])
+            $details = InventoryRecord::with(['warehouse', 'area', 'position', 'user'])
                 ->where('hidden', false)
                 ->where('article_code', $search)
                 ->orderByDesc('created_at')

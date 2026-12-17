@@ -10,7 +10,7 @@ class InventoryRecord extends Model
     use BelongsToInventory;
 
     protected $fillable = [
-        'inventory_id', 'user_id', 'warehouse_id', 'area_id',
+        'inventory_id', 'user_id', 'warehouse_id', 'area_id', 'position_id',
         'article_code', 'esolver_article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
         'quantity', 'db_source',
         'sample_count', 'sample_weight', 'total_weight', 'tare',
@@ -60,6 +60,22 @@ class InventoryRecord extends Model
     public function area()
     {
         return $this->belongsTo(Area::class);
+    }
+
+    public function position()
+    {
+        return $this->belongsTo(Position::class);
+    }
+
+    /** Area name, followed by the position when there is one (e.g. "Fondo Capannone › 1-A-DX") */
+    public function getAreaLabelAttribute(): string
+    {
+        $area = $this->area?->name ?? '';
+        $position = $this->position?->name;
+        if (! $position) {
+            return $area;
+        }
+        return $area !== '' ? $area . ' › ' . $position : $position;
     }
 
     public function getDbSourceLabelAttribute(): string
