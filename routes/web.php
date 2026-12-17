@@ -81,6 +81,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::delete('/inventory/{record}',   [InventoryController::class, 'destroy'])->name('inventory.destroy');
 
+    Route::get('/api/active-operators', [DashboardController::class, 'activeOperators'])->name('api.active-operators');
+
     Route::get('/activity-log', [ActivityLogController::class, 'index'])->name('activity_log.index');
 
     Route::get('/esolver',         [EsolverReferenceController::class, 'index'])->name('esolver.index');

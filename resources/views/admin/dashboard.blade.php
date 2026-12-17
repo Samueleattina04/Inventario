@@ -136,14 +136,58 @@
         </div>
     </div>
     <div class="col-6 col-md-4">
+        @if(auth()->user()->isAdmin())
+        <button type="button" class="card border-0 shadow-sm h-100 w-100 p-0 text-reset" id="activeOpsCard"
+                data-bs-toggle="collapse" data-bs-target="#activeOpsPanel" aria-expanded="false" title="Mostra chi sono">
+            <div class="card-body text-center w-100">
+                <div class="display-5 fw-bold text-info" id="activeOpsCount">{{ $activeOperators }}</div>
+                <div class="text-muted small mt-1">
+                    Operatori attivi
+                    <span class="badge bg-success ms-1 d-none" id="activeOpsOnlineBadge"></span>
+                </div>
+                <div class="small text-primary mt-1"><i class="bi bi-people me-1"></i>Vedi chi sono <i class="bi bi-chevron-down" id="activeOpsChevron"></i></div>
+            </div>
+        </button>
+        @else
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body text-center">
                 <div class="display-5 fw-bold text-info">{{ $activeOperators }}</div>
                 <div class="text-muted small mt-1">Operatori attivi</div>
             </div>
         </div>
+        @endif
     </div>
 </div>
+
+@if(auth()->user()->isAdmin())
+{{-- Active operators, live (admin only) --}}
+<div class="collapse mb-4" id="activeOpsPanel">
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="fw-semibold"><i class="bi bi-broadcast me-2 text-success"></i>Operatori attivi in tempo reale</span>
+            <small class="text-muted">Aggiornato alle <span id="activeOpsUpdated">—</span> · si aggiorna ogni 15 secondi</small>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Operatore</th>
+                            <th>Stato</th>
+                            <th class="text-end">Registrazioni oggi</th>
+                            <th>Ultima registrazione</th>
+                        </tr>
+                    </thead>
+                    <tbody id="activeOpsBody">
+                        <tr><td colspan="4" class="text-center text-muted py-3">Caricamento…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer small text-muted" id="activeOpsNote"></div>
+    </div>
+</div>
+@endif
 
 {{-- By warehouse today --}}
 @if($byWarehouse->count())
@@ -228,3 +272,64 @@
     </div>
 </div>
 @endsection
+
+@if(auth()->user()->isAdmin())
+@section('scripts')
+<script>
+(function () {
+    const panel = document.getElementById('activeOpsPanel');
+    const body  = document.getElementById('activeOpsBody');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let timer = null;
+
+    async function load() {
+        try {
+            const res = await fetch('{{ route('admin.api.active-operators') }}', { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) throw new Error(res.status);
+            const d = await res.json();
+
+            document.getElementById('activeOpsCount').textContent = d.total;
+            const badge = document.getElementById('activeOpsOnlineBadge');
+            if (d.tracking) { badge.textContent = d.online + ' online'; badge.classList.remove('d-none'); }
+            document.getElementById('activeOpsUpdated').textContent = d.updated_at;
+            document.getElementById('activeOpsNote').textContent = d.tracking
+                ? 'Online = ha usato l\'app negli ultimi ' + d.online_minutes + ' minuti. Registrazioni dell\'inventario visualizzato.'
+                : 'Lo stato online non è disponibile (le sessioni non sono salvate nel database).';
+
+            if (!d.operators.length) {
+                body.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Nessun operatore attivo.</td></tr>';
+                return;
+            }
+            body.innerHTML = d.operators.map(o => {
+                const state = !d.tracking ? '<span class="text-muted">—</span>'
+                    : o.online ? '<span class="badge bg-success"><i class="bi bi-circle-fill me-1" style="font-size:.5rem;vertical-align:middle"></i>Online</span>'
+                    : (o.last_seen ? '<span class="badge bg-light text-dark border">Visto ' + esc(o.last_seen) + '</span>'
+                                   : '<span class="badge bg-secondary">Non collegato</span>');
+                const last = o.last_record
+                    ? '<div class="small"><strong>' + esc(o.last_record.article) + '</strong> · ' + esc(o.last_record.when) + '</div>'
+                      + '<div class="small text-muted">' + esc(o.last_record.location) + '</div>'
+                    : '<span class="small text-muted">—</span>';
+                return '<tr' + (o.online ? '' : ' class="text-muted"') + '>'
+                    + '<td><div class="fw-semibold">' + esc(o.name) + '</div><small class="text-muted">' + esc(o.username) + '</small></td>'
+                    + '<td>' + state + '</td>'
+                    + '<td class="text-end"><span class="badge bg-primary rounded-pill">' + o.today_count + '</span></td>'
+                    + '<td>' + last + '</td></tr>';
+            }).join('');
+        } catch (e) {
+            body.innerHTML = '<tr><td colspan="4" class="text-center text-danger py-3">Impossibile aggiornare l\'elenco.</td></tr>';
+        }
+    }
+
+    panel.addEventListener('show.bs.collapse', () => {
+        document.getElementById('activeOpsChevron').className = 'bi bi-chevron-up';
+        load(); timer = setInterval(load, 15000);
+    });
+    panel.addEventListener('hide.bs.collapse', () => {
+        document.getElementById('activeOpsChevron').className = 'bi bi-chevron-down';
+        clearInterval(timer);
+    });
+    load(); // online badge on the card right away
+})();
+</script>
+@endsection
+@endif
