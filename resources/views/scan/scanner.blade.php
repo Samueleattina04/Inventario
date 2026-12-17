@@ -51,6 +51,9 @@
 
                 {{-- Camera QR --}}
                 <div id="qr-reader" class="mb-3" style="display:none;"></div>
+                {{-- Photo fallback: live camera needs https; a photo works on plain http too --}}
+                <div id="qr-file-reader" class="d-none"></div>
+                <input type="file" id="qrPhotoInput" accept="image/*" capture="environment" class="d-none">
                 <div class="d-flex gap-2 mb-3">
                     <button id="startQrBtn" class="btn btn-outline-primary flex-fill" onclick="startScanner()">
                         <i class="bi bi-qr-code-scan me-1"></i>Scansiona QR con Camera
@@ -173,7 +176,17 @@ function setLoading(show) {
 }
 
 // ── Camera QR ──────────────────────────────────────────────────────────────
+// Browsers allow the live camera only on https (or localhost). On plain http the
+// button opens the phone camera to take a photo of the QR, which is decoded here.
+function liveCameraAvailable() {
+    return window.isSecureContext && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+
 async function startScanner() {
+    if (!liveCameraAvailable()) {
+        document.getElementById('qrPhotoInput').click();
+        return;
+    }
     const reader = document.getElementById('qr-reader');
     reader.style.display = '';
     qrScanner = new Html5Qrcode('qr-reader');
@@ -200,6 +213,24 @@ async function stopScanner() {
     document.getElementById('startQrBtn').classList.remove('d-none');
     document.getElementById('stopQrBtn').classList.add('d-none');
 }
+
+document.getElementById('qrPhotoInput').addEventListener('change', async function () {
+    const file = this.files && this.files[0];
+    this.value = '';
+    if (!file) return;
+    setLoading(true);
+    const fileScanner = new Html5Qrcode('qr-file-reader');
+    try {
+        const decodedText = await fileScanner.scanFile(file, false);
+        setLoading(false);
+        doLookup(decodedText);
+    } catch (e) {
+        setLoading(false);
+        showToast('QR non leggibile nella foto: riprova inquadrandolo da vicino e a fuoco.', 'warning');
+    } finally {
+        try { fileScanner.clear(); } catch (e) {}
+    }
+});
 
 // ── Lookup ─────────────────────────────────────────────────────────────────
 function manualLookup() {
