@@ -34,6 +34,7 @@ class ActivityLog extends Model
             'admin_unhide' => 'Registrazione ripristinata',
             'rettifica'    => 'Rettifica registrazione',
             'user_delete'  => 'Utente eliminato',
+            'user_import'  => 'Utenti importati',
             default        => $this->action,
         };
     }

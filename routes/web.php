@@ -74,6 +74,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/inventari/{inventory}/attiva',    [InventorySessionController::class, 'activate'])->name('inventories.activate');
 
     Route::post('users/bulk-active', [UserController::class, 'bulkActive'])->name('users.bulk_active');
+    Route::get('users/import/modello',  [UserController::class, 'importTemplate'])->name('users.import.template');
+    Route::post('users/import',         [UserController::class, 'importPreview'])->name('users.import');
+    Route::get('users/import',          [UserController::class, 'importShow'])->name('users.import.show');
+    Route::post('users/import/confirm', [UserController::class, 'importConfirm'])->name('users.import.confirm');
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
     Route::get('warehouses/export',          [WarehouseController::class, 'export'])->name('warehouses.export');

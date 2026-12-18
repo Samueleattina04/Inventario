@@ -43,6 +43,7 @@
                     <option value="admin_hide"   {{ request('action') === 'admin_hide'   ? 'selected' : '' }}>Nascondi</option>
                     <option value="admin_unhide" {{ request('action') === 'admin_unhide' ? 'selected' : '' }}>Ripristino</option>
                     <option value="user_delete"  {{ request('action') === 'user_delete'  ? 'selected' : '' }}>Utente eliminato</option>
+                    <option value="user_import"  {{ request('action') === 'user_import'  ? 'selected' : '' }}>Utenti importati</option>
                 </select>
             </div>
             <div class="col-12 col-md-2 d-flex gap-2">

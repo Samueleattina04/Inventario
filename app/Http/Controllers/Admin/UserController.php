@@ -6,20 +6,116 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\InventoryRecord;
 use App\Models\User;
+use App\Services\UserImportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class UserController extends Controller
 {
-    public function index()
+    private const IMPORT_SESSION_KEY = 'user_import_preview';
+
+    public function index(Request $request)
     {
-        $users = User::orderBy('name')->get();
+        $search = trim((string) $request->query('q', ''));
+        $role   = (string) $request->query('role', '');
+
+        $all = User::orderBy('name')->get();
+        $users = $all
+            ->when($search !== '', fn($c) => $c->filter(fn($u) =>
+                mb_stripos($u->name, $search) !== false || mb_stripos($u->username, $search) !== false))
+            ->when($role !== '', fn($c) => $c->where('role', $role))
+            ->values();
+
+        $roleCounts = $all->countBy('role');
+        $others = $all->filter(fn($u) => $u->username !== 'admin' && $u->id !== Auth::id());
+        $toActivate = $others->where('active', false)->count();
+        $toDeactivate = $others->where('active', true)->count();
+
         $recordCounts = InventoryRecord::withoutGlobalScope('inventory')
             ->selectRaw('user_id, count(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
-        return view('admin.users.index', compact('users', 'recordCounts'));
+
+        return view('admin.users.index', compact(
+            'users', 'recordCounts', 'search', 'role', 'roleCounts', 'toActivate', 'toDeactivate'
+        ) + ['total' => $all->count()]);
+    }
+
+    /** Empty Excel file with the columns the import expects */
+    public function importTemplate(UserImportService $service)
+    {
+        $spreadsheet = $service->template();
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'modello_utenti.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
+    /** Read the file and show what would be created; nothing is saved yet */
+    public function importPreview(Request $request, UserImportService $service)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls',
+        ], [
+            'file.required' => 'Seleziona un file Excel.',
+            'file.mimes'    => 'Il file deve essere in formato Excel (.xlsx o .xls).',
+        ]);
+
+        try {
+            $preview = $service->preview($request->file('file')->getRealPath());
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Impossibile leggere il file: ' . $e->getMessage());
+        }
+
+        $preview['file']  = $request->file('file')->getClientOriginalName();
+        $preview['token'] = Str::random(16);
+        $request->session()->put(self::IMPORT_SESSION_KEY, $preview);
+
+        return redirect()->route('admin.users.import.show', ['anteprima' => $preview['token']]);
+    }
+
+    public function importShow(Request $request)
+    {
+        $preview = $request->session()->get(self::IMPORT_SESSION_KEY);
+        if (! $preview || $preview['token'] !== $request->query('anteprima')) {
+            return redirect()->route('admin.users.index')
+                ->with('error', 'Anteprima scaduta o già usata: importa di nuovo il file.');
+        }
+
+        return view('admin.users.import', ['preview' => $preview, 'roleLabels' => UserImportService::ROLE_LABELS]);
+    }
+
+    public function importConfirm(Request $request, UserImportService $service)
+    {
+        $preview = $request->session()->get(self::IMPORT_SESSION_KEY);
+        if (! $preview || $request->input('token') !== $preview['token']) {
+            return redirect()->route('admin.users.index')
+                ->with('error', 'Anteprima scaduta o già usata: importa di nuovo il file.');
+        }
+        $request->session()->forget(self::IMPORT_SESSION_KEY);
+
+        $done = $service->apply($preview['rows']);
+
+        if ($done['created']) {
+            ActivityLog::create([
+                'user_id'      => Auth::id(),
+                'action'       => 'user_import',
+                'subject_type' => 'User',
+                'subject_id'   => null,
+                'description'  => "Importati {$done['created']} utenti da Excel ({$preview['file']})",
+            ]);
+        }
+
+        $message = "Import completato: {$done['created']} utenti creati.";
+        if ($done['skipped']) {
+            $message .= " {$done['skipped']} saltati perché il nome utente era già stato usato nel frattempo.";
+        }
+
+        return redirect()->route('admin.users.index')->with('success', $message);
     }
 
     public function create()
