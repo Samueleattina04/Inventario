@@ -14,7 +14,8 @@ class ArticleLookupService
 
     public function lookup(string $scanned): array
     {
-        $scanned = trim($scanned);
+        // Zebra readers may add ';' after the code: it is not part of it
+        $scanned = trim(rtrim(trim($scanned), ';'));
 
         // Access lots may embed expiry date: "{lot};dd/mm/yyyy"
         $accessExpiry = null;

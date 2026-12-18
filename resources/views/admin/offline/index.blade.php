@@ -116,7 +116,7 @@
 @endsection
 
 @section('scripts')
-<script src="/js/offline-lookup.js?v=2"></script>
+<script src="/js/offline-lookup.js?v=3"></script>
 <script>
 (function () {
     const FIELDS = ['found', 'source', 'article_code', 'description', 'um', 'lot', 'lot_match',

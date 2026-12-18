@@ -69,7 +69,8 @@
 
     // ── Entry point (ArticleLookupService::lookup) ──────────────────────────
     function lookup(scanned) {
-        scanned = phpTrim(scanned);
+        // Zebra readers may add ';' after the code: it is not part of it
+        scanned = phpTrim(phpTrim(scanned).replace(/;+$/, ''));
 
         let accessExpiry = null;
         if (scanned.includes(';')) {

@@ -402,7 +402,7 @@
 <script src="/js/html5-qrcode.min.js"></script>
 <script src="/js/jsQR.js"></script>
 <script src="/js/qr-photo.js?v=3"></script>
-<script src="/js/offline-lookup.js?v=2"></script>
+<script src="/js/offline-lookup.js?v=3"></script>
 <script src="/js/offline-store.js?v=1"></script>
 <script>
 const USER_ID   = {{ (int) auth()->id() }};
@@ -738,8 +738,15 @@ if (!liveCameraAvailable()) {
 }
 
 // ── Lookup ─────────────────────────────────────────────────────────────────
+// What the reader sent, without line breaks and the ';' some Zebra readers add at the end
+function cleanScan(raw) {
+    return String(raw).replace(/[\r\n]/g, '').trim().replace(/;+$/, '').trim();
+}
+
 function manualLookup() {
-    const lot = document.getElementById('lotInput').value.trim();
+    const lotInput = document.getElementById('lotInput');
+    const lot = cleanScan(lotInput.value);
+    lotInput.value = lot;
     if (!lot) { showToast('Inserisci il valore del lotto.', 'warning'); return; }
     doLookup(lot);
 }
@@ -783,7 +790,7 @@ async function doLookup(lotValue) {
     document.getElementById('multiplePanel').classList.add('d-none');
     document.getElementById('esolverLotPanel').classList.add('d-none');
 
-    const parsed = parseQrInput(lotValue.trim());
+    const parsed = parseQrInput(cleanScan(lotValue));
     const sendLot = parsed.lot;
     const clientExpiry = parsed.expiry;
 
@@ -1193,8 +1200,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function fireLookup() {
         if (lookupPending) return;
-        const val = lotInput.value.replace(/[\r\n]/g, '').trim();
-        if (!val) return;
+        const val = cleanScan(lotInput.value);
+        if (!val) { lotInput.value = ''; return; }
         lookupPending = true;
         lotInput.value = val;
         clearTimeout(submitTimer);
@@ -1214,7 +1221,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (/[\r\n]/.test(this.value)) { fireLookup(); return; }
         if (isManualMode()) return;
         clearTimeout(submitTimer);
-        if (!this.value.trim()) return;
+        if (!cleanScan(this.value)) return;
         submitTimer = setTimeout(() => { if (lotInput.value.trim()) fireLookup(); }, 80);
     });
 
