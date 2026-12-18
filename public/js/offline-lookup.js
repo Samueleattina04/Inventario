@@ -245,20 +245,42 @@
         return { found: false };
     }
 
-    // OMNI lot → Esolver lot and Esolver article (T_linkfattlotti)
+    // OMNI lot → Esolver lot(s), Esolver article and its UM (T_linkfattlotti)
     function withEsolverLot(result) {
         result.esolver_lot = null;
         result.esolver_article_code = null;
+        let firstCodArt = null;
+        const lots = new Map();     // key(Esolver lot) → [lot, CodArtEsolver]
         for (const [, lot, codArt] of db.K.get(key(result.lot)) || []) {
-            if (result.esolver_lot === null && lot !== '') {
-                result.esolver_lot = lot;
-                result.lot_match = true;
-            }
-            if (result.esolver_article_code === null && codArt !== '') {
-                result.esolver_article_code = codArt;
-            }
+            if (firstCodArt === null && codArt !== '') firstCodArt = codArt;
+            if (lot === '') continue;
+            const k = lot.toUpperCase();
+            if (!lots.has(k)) lots.set(k, [lot, codArt]);
+            else if (lots.get(k)[1] === '' && codArt !== '') lots.get(k)[1] = codArt;
         }
+        result.esolver_article_code = firstCodArt;
+        const choices = [];
+        for (const [lot, cod] of lots.values()) {
+            const codArt = cod !== '' ? cod : firstCodArt;
+            choices.push({
+                esolver_lot: lot,
+                esolver_article_code: codArt,
+                um: elvis(esolverUmForLot(codArt, lot), result.um),
+            });
+        }
+        if (choices.length) Object.assign(result, choices[0], { lot_match: true });
+        if (choices.length > 1) result.esolver_lot_choices = choices;
         return result;
+    }
+
+    function esolverUmForLot(codArt, lot) {
+        if (codArt !== null && codArt !== '') {
+            const um = getEsolverArticleData(codArt).um;
+            if (um !== '') return um;
+        }
+        const codArts = (db.L.get(key(lot)) || []).filter(truthy);
+        if (codArts.length === 1) return getEsolverArticleData(String(codArts[0])).um;
+        return '';
     }
 
     function lookupAccessByCodGestionale(codGestionale, fullLot) {

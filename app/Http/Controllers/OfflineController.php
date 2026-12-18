@@ -149,6 +149,11 @@ class OfflineController extends Controller
             $live = $lookup->lookup((string) $item['lookup_input']);
             if (! empty($live['found']) && empty($live['multiple'])) {
                 $completed = "prima: {$fields['article_code']} non trovato";
+                if (! empty($live['esolver_lot_choices'])) {
+                    // Several Esolver lots and nobody to pick one: leave it empty and list them in the log
+                    $completed .= '; lotti Esolver possibili: ' . implode(' / ', array_column($live['esolver_lot_choices'], 'esolver_lot'));
+                    $live['esolver_lot'] = null;
+                }
                 $fields = array_merge($fields, [
                     'article_code'         => $live['article_code'],
                     'description'          => $live['description'] ?? $fields['description'],

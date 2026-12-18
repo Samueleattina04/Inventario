@@ -116,7 +116,7 @@
 @endsection
 
 @section('scripts')
-<script src="/js/offline-lookup.js?v=1"></script>
+<script src="/js/offline-lookup.js?v=2"></script>
 <script>
 (function () {
     const FIELDS = ['found', 'source', 'article_code', 'description', 'um', 'lot', 'lot_match',
@@ -151,6 +151,8 @@
         // Several articles: same set, in any order
         const set = r => (r.candidates || []).map(c => [c.article_code, c.description, c.um, c.expiry_date || ''].join('|')).sort().join('\n');
         if (set(a) !== set(b)) diffs.push(['candidates', set(a), set(b)]);
+        const lots = r => (r.esolver_lot_choices || []).map(c => [c.esolver_lot, c.esolver_article_code, c.um].join('|')).join('\n');
+        if (lots(a) !== lots(b)) diffs.push(['esolver_lot_choices', lots(a), lots(b)]);
         // First candidate fills the top-level fields: only the set matters
         if (a.multiple && b.multiple) return diffs.filter(d => !['article_code', 'description', 'um', 'expiry_date'].includes(d[0]));
         return diffs;

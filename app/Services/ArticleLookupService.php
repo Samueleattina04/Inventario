@@ -312,9 +312,11 @@ class ArticleLookupService
 
     /**
      * OMNI lot → Esolver lot: OmniTrack records each goods-in lot in T_linkfattlotti, with the
-     * OMNI lot in [Lotto entrata] and the supplier / Esolver lot in [Codice lotto fornitore].
-     * When found, the OMNI lot is confirmed and the Esolver lot (and [CodArtEsolver], the Esolver
-     * article code, when filled) is stored with the record.
+     * OMNI lot in [Lotto entrata], the supplier / Esolver lot in [Codice lotto fornitore] and the
+     * Esolver article in [CodArtEsolver]. When an Esolver lot is found the OMNI lot is confirmed
+     * and the unit of measure becomes the one of the Esolver article of that lot.
+     * An OMNI lot linked to several Esolver lots lists them in 'esolver_lot_choices':
+     * the operator picks the one in hand (the top-level fields hold the first one).
      */
     private function withEsolverLot(array $result): array
     {
@@ -328,21 +330,74 @@ class ArticleLookupService
             $stmt->execute([$result['lot']]);
 
             $clean = fn($v) => trim(mb_convert_encoding((string) $v, 'UTF-8', 'UTF-8, Windows-1252'));
+            $firstCodArt = null;
+            $lots = [];     // Esolver lot (as compared by Access) => [lot, its CodArtEsolver]
             foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$lot, $codArt]) {
                 $lot    = $clean($lot);
                 $codArt = $clean($codArt);
-                if ($result['esolver_lot'] === null && $lot !== '') {
-                    $result['esolver_lot'] = $lot;
-                    $result['lot_match']   = true;
+                if ($firstCodArt === null && $codArt !== '') {
+                    $firstCodArt = $codArt;
                 }
-                if ($result['esolver_article_code'] === null && $codArt !== '') {
-                    $result['esolver_article_code'] = $codArt;
+                if ($lot === '') {
+                    continue;
                 }
+                $k = mb_strtoupper($lot);
+                if (! isset($lots[$k])) {
+                    $lots[$k] = [$lot, $codArt];
+                } elseif ($lots[$k][1] === '' && $codArt !== '') {
+                    $lots[$k][1] = $codArt;
+                }
+            }
+
+            $result['esolver_article_code'] = $firstCodArt;
+            $choices = [];
+            foreach ($lots as [$lot, $codArt]) {
+                $codArt = $codArt !== '' ? $codArt : $firstCodArt;
+                $choices[] = [
+                    'esolver_lot'          => $lot,
+                    'esolver_article_code' => $codArt,
+                    'um'                   => $this->esolverUmForLot($codArt, $lot) ?: $result['um'],
+                ];
+            }
+            if ($choices) {
+                $result = array_merge($result, $choices[0], ['lot_match' => true]);
+            }
+            if (count($choices) > 1) {
+                $result['esolver_lot_choices'] = $choices;
             }
         } catch (Throwable $e) {
             Log::error('Access T_linkfattlotti lookup error', ['lot' => $result['lot'], 'error' => $e->getMessage()]);
         }
         return $result;
+    }
+
+    /**
+     * UM of the Esolver article of an Esolver lot: the article named by OmniTrack (CodArtEsolver),
+     * or else the only article holding that lot in Esolver. '' when unknown.
+     */
+    private function esolverUmForLot(?string $codArt, string $lot): string
+    {
+        if ($codArt !== null && $codArt !== '') {
+            $um = $this->getEsolverArticleData($codArt)['um'];
+            if ($um !== '') {
+                return $um;
+            }
+        }
+        try {
+            $codArts = DB::connection('articles_sqlsrv')
+                ->table('MagProgrLotto')
+                ->where('RifLottoAlfab', $lot)
+                ->distinct()
+                ->pluck('CodArt')
+                ->filter()
+                ->values();
+            if ($codArts->count() === 1) {
+                return $this->getEsolverArticleData((string) $codArts->first())['um'];
+            }
+        } catch (Throwable $e) {
+            Log::error('Esolver UM for lot error', ['lot' => $lot, 'error' => $e->getMessage()]);
+        }
+        return '';
     }
 
     // ── QR helpers ────────────────────────────────────────────────────────────

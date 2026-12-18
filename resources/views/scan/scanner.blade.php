@@ -151,6 +151,25 @@
                 </div>
             </div>
 
+            {{-- OmniTrack lot linked to several Esolver lots: the operator picks the one in hand --}}
+            <div id="esolverLotPanel" class="card border-primary border-2 shadow-sm mb-3 d-none">
+                <div class="card-header bg-primary text-white fw-bold">
+                    <i class="bi bi-list-check me-2"></i>Lotto collegato a più lotti Esolver
+                </div>
+                <div class="card-body p-3">
+                    <div class="mb-1">
+                        <label class="form-label small fw-semibold text-muted mb-0">Lotto OmniTrack</label>
+                        <div class="lot-badge text-primary" id="esolverLotOmni"></div>
+                        <div class="small text-muted" id="esolverLotArticle"></div>
+                    </div>
+                    <p class="small text-muted mb-2">Seleziona il lotto Esolver (lotto fornitore) che hai in mano:</p>
+                    <div id="esolverLotList"></div>
+                    <button type="button" class="btn btn-outline-secondary w-100 mt-2" onclick="hideMultiple()">
+                        <i class="bi bi-x-circle me-1"></i>Annulla
+                    </button>
+                </div>
+            </div>
+
             {{-- Not-found panel --}}
             <div id="notFoundPanel" class="card border-warning border-2 shadow-sm d-none">
                 <div class="card-header bg-warning text-dark fw-bold">
@@ -383,7 +402,7 @@
 <script src="/js/html5-qrcode.min.js"></script>
 <script src="/js/jsQR.js"></script>
 <script src="/js/qr-photo.js?v=3"></script>
-<script src="/js/offline-lookup.js?v=1"></script>
+<script src="/js/offline-lookup.js?v=2"></script>
 <script src="/js/offline-store.js?v=1"></script>
 <script>
 const USER_ID   = {{ (int) auth()->id() }};
@@ -762,6 +781,7 @@ async function doLookup(lotValue) {
     setLoading(true);
     hideNotFound();
     document.getElementById('multiplePanel').classList.add('d-none');
+    document.getElementById('esolverLotPanel').classList.add('d-none');
 
     const parsed = parseQrInput(lotValue.trim());
     const sendLot = parsed.lot;
@@ -777,6 +797,8 @@ async function doLookup(lotValue) {
         }
         if (data.found && Array.isArray(data.candidates) && data.candidates.length > 1) {
             showMultiple(data.lot, data.candidates, clientExpiry, sendLot);
+        } else if (data.found && Array.isArray(data.esolver_lot_choices) && data.esolver_lot_choices.length > 1) {
+            showEsolverLotChoice(data, clientExpiry, sendLot);
         } else if (data.found) {
             showArticle(data, clientExpiry, sendLot);
         } else {
@@ -805,7 +827,25 @@ function showMultiple(lot, candidates, clientExpiry, lookupInput) {
     panel.scrollIntoView({ behavior: 'smooth' });
 }
 
+function showEsolverLotChoice(data, clientExpiry, lookupInput) {
+    document.getElementById('esolverLotOmni').textContent = data.lot;
+    document.getElementById('esolverLotArticle').textContent = `${data.article_code} — ${data.description || ''}`;
+    const list = document.getElementById('esolverLotList');
+    list.innerHTML = data.esolver_lot_choices.map((c, i) => `
+        <button type="button" class="article-result-item w-100 text-start p-2 rounded mb-1 border bg-white" data-i="${i}">
+            <div class="fw-semibold">Lotto Esolver ${esc(c.esolver_lot)}</div>
+            <div class="text-muted small">${esc(c.esolver_article_code || '')}</div>
+            ${c.um ? `<span class="badge bg-secondary">${esc(c.um)}</span>` : ''}
+        </button>`).join('');
+    list.querySelectorAll('button').forEach(btn =>
+        btn.addEventListener('click', () => showArticle(Object.assign({}, data, data.esolver_lot_choices[btn.dataset.i]), clientExpiry, lookupInput)));
+    const panel = document.getElementById('esolverLotPanel');
+    panel.classList.remove('d-none');
+    panel.scrollIntoView({ behavior: 'smooth' });
+}
+
 function hideMultiple() {
+    document.getElementById('esolverLotPanel').classList.add('d-none');
     document.getElementById('multiplePanel').classList.add('d-none');
     document.getElementById('lotInput').value = '';
     document.getElementById('lotInput').focus();
@@ -973,6 +1013,7 @@ function backToScan() {
     document.getElementById('articleView').classList.add('d-none');
     document.getElementById('scanView').classList.remove('d-none');
     document.getElementById('multiplePanel').classList.add('d-none');
+    document.getElementById('esolverLotPanel').classList.add('d-none');
     hideNotFound();
     lookupPending = false;   // the next scan may come right away
     const lotInput = document.getElementById('lotInput');
