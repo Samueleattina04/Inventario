@@ -58,6 +58,8 @@ Route::middleware(['auth', 'admin_or_backoffice'])->prefix('admin')->name('admin
 
 // Admin-only routes
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('users/import',  [UserController::class, 'importForm'])->name('users.import');
+    Route::post('users/import', [UserController::class, 'import'])->name('users.import.store');
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
     Route::resource('warehouses', WarehouseController::class);

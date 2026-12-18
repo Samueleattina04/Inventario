@@ -29,6 +29,7 @@ class ActivityLog extends Model
             'admin_hide'   => 'Registrazione nascosta',
             'admin_unhide' => 'Registrazione ripristinata',
             'rettifica'    => 'Rettifica registrazione',
+            'users_import' => 'Importazione utenti',
             default        => $this->action,
         };
     }

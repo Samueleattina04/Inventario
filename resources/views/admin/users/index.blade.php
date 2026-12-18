@@ -9,9 +9,16 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Gestione Utenti</h4>
-    <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
-        <i class="bi bi-person-plus me-1"></i>Nuovo Utente
-    </a>
+    <div class="d-flex gap-2">
+        @if(auth()->user()->isSuperAdmin())
+            <a href="{{ route('admin.users.import') }}" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Importa da Excel
+            </a>
+        @endif
+        <a href="{{ route('admin.users.create') }}" class="btn btn-primary">
+            <i class="bi bi-person-plus me-1"></i>Nuovo Utente
+        </a>
+    </div>
 </div>
 
 <div class="card border-0 shadow-sm">
