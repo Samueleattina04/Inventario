@@ -102,6 +102,20 @@
                                     </button>
                                 </form>
                             @endif
+                            @if(auth()->user()->isSuperAdmin() && $user->id !== auth()->id() && ! $user->isSuperAdmin())
+                                @php $n = $recordCounts[$user->id] ?? 0; @endphp
+                                <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="d-inline"
+                                      data-confirm="{{ $n
+                                          ? "Eliminare l'utente {$user->name}? Non potrà più accedere e sparirà dall'elenco. Le sue {$n} registrazioni restano nell'inventario con il suo nome. L'operazione non si può annullare."
+                                          : "Eliminare l'utente {$user->name}? L'operazione non si può annullare." }}"
+                                      onsubmit="return confirm(this.dataset.confirm);">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Elimina utente">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            @endif
                         </td>
                     </tr>
                     @empty

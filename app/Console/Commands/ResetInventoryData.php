@@ -23,11 +23,11 @@ class ResetInventoryData extends Command
 
         $records = InventoryRecord::withoutGlobalScope('inventory')->count();
         $logs    = ActivityLog::withoutGlobalScope('inventory')->count();
-        $users   = User::where('role', '!=', 'admin')->count();
+        $users   = User::withTrashed()->where('role', '!=', 'admin')->count();
 
         ActivityLog::truncate();
         InventoryRecord::truncate();
-        User::where('role', '!=', 'admin')->delete();
+        User::withTrashed()->where('role', '!=', 'admin')->forceDelete();
 
         $this->info("Eliminati {$records} registrazioni inventario.");
         $this->info("Eliminati {$logs} log attività.");

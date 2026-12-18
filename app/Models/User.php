@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    // Deleted users with records stay in the table (deleted_at): hidden and unable to log in
+    use HasFactory, Notifiable, SoftDeletes;
 
     protected $fillable = ['name', 'username', 'password', 'role', 'active'];
     protected $hidden   = ['password', 'remember_token'];
@@ -49,5 +51,11 @@ class User extends Authenticatable
     public function inventoryRecords()
     {
         return $this->hasMany(InventoryRecord::class);
+    }
+
+    /** Name shown in lists and filters, marked when the user was deleted */
+    public function getDisplayNameAttribute(): string
+    {
+        return $this->name . ($this->trashed() ? ' (eliminato)' : '');
     }
 }

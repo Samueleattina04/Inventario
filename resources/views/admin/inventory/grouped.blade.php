@@ -64,7 +64,7 @@
                 <select name="user_id" class="form-select">
                     <option value="">Tutti</option>
                     @foreach($operators as $u)
-                        <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
+                        <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>{{ $u->display_name }}</option>
                     @endforeach
                 </select>
             </div>

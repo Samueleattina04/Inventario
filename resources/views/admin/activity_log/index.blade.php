@@ -28,7 +28,7 @@
                     <option value="">Tutti</option>
                     @foreach($users as $u)
                         <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>
-                            {{ $u->name }}
+                            {{ $u->display_name }}
                         </option>
                     @endforeach
                 </select>
@@ -42,6 +42,7 @@
                     <option value="admin_delete" {{ request('action') === 'admin_delete' ? 'selected' : '' }}>Eliminazione</option>
                     <option value="admin_hide"   {{ request('action') === 'admin_hide'   ? 'selected' : '' }}>Nascondi</option>
                     <option value="admin_unhide" {{ request('action') === 'admin_unhide' ? 'selected' : '' }}>Ripristino</option>
+                    <option value="user_delete"  {{ request('action') === 'user_delete'  ? 'selected' : '' }}>Utente eliminato</option>
                 </select>
             </div>
             <div class="col-12 col-md-2 d-flex gap-2">
@@ -97,7 +98,7 @@
                             <span class="badge bg-success">{{ $log->action_label }}</span>
                         @elseif($log->action === 'admin_edit')
                             <span class="badge bg-primary">{{ $log->action_label }}</span>
-                        @elseif($log->action === 'admin_delete')
+                        @elseif(in_array($log->action, ['admin_delete', 'user_delete']))
                             <span class="badge bg-danger">{{ $log->action_label }}</span>
                         @elseif($log->action === 'admin_hide')
                             <span class="badge bg-secondary">{{ $log->action_label }}</span>

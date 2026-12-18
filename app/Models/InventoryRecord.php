@@ -50,7 +50,8 @@ class InventoryRecord extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        // Also deleted users: their records keep the name
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function warehouse()

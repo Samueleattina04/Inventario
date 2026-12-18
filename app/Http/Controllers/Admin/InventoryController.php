@@ -27,7 +27,7 @@ class InventoryController extends Controller
         $records    = $query->paginate(30)->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
         $areas      = Area::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
         $ums        = InventoryRecord::whereNotNull('um')->where('um', '!=', '')->distinct()->orderBy('um')->pluck('um');
 
         return view('admin.inventory.index', compact('records', 'warehouses', 'areas', 'operators', 'ums'));
@@ -36,7 +36,7 @@ class InventoryController extends Controller
     public function grouped(Request $request)
     {
         $warehouses = Warehouse::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
 
         // Paginated article summary
         $articles = $this->applyFilters(
@@ -192,7 +192,7 @@ class InventoryController extends Controller
             ->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
         $areas      = Area::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
 
         return view('admin.inventory.hidden', compact('records', 'warehouses', 'areas', 'operators'));
     }
@@ -291,5 +291,13 @@ class InventoryController extends Controller
         }
 
         return $query;
+    }
+
+    /** Operators for the filter: also deleted ones, so their records can still be found */
+    private function operatorsForFilter()
+    {
+        return User::withTrashed()->where('role', 'operator')
+            ->where(fn($q) => $q->whereNull('deleted_at')->orWhereHas('inventoryRecords'))
+            ->orderBy('name')->get();
     }
 }

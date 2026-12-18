@@ -15,7 +15,8 @@ class ActivityLog extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        // Also deleted users: their records keep the name
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function inventoryRecord()
@@ -32,6 +33,7 @@ class ActivityLog extends Model
             'admin_hide'   => 'Registrazione nascosta',
             'admin_unhide' => 'Registrazione ripristinata',
             'rettifica'    => 'Rettifica registrazione',
+            'user_delete'  => 'Utente eliminato',
             default        => $this->action,
         };
     }

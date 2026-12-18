@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
+use App\Models\InventoryRecord;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -15,7 +17,9 @@ class UserController extends Controller
     public function index()
     {
         $users = User::orderBy('name')->get();
-        return view('admin.users.index', compact('users'));
+        $recordCounts = InventoryRecord::withoutGlobalScope('inventory')
+            ->selectRaw('user_id, count(*) as n')->groupBy('user_id')->pluck('n', 'user_id');
+        return view('admin.users.index', compact('users', 'recordCounts'));
     }
 
     public function create()
@@ -109,21 +113,50 @@ class UserController extends Controller
             : "Disattivati {$count} account. L'account admin resta attivo.");
     }
 
+    /**
+     * Delete a user. Without records or logs the account is removed; otherwise it is deleted softly:
+     * it disappears from the list and cannot log in, while its records keep its name.
+     * The username is freed so it can be given to a new account.
+     */
     public function destroy(User $user)
     {
-        if ($user->id === Auth::id()) {
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
+
+        if ($user->id === Auth::id() || $user->isSuperAdmin()) {
             return redirect()->route('admin.users.index')
-                ->with('error', 'Non puoi eliminare il tuo account.');
+                ->with('error', 'Questo account non può essere eliminato.');
         }
 
-        try {
+        $name = $user->name;
+        $records = InventoryRecord::withoutGlobalScope('inventory')->where('user_id', $user->id)->count();
+        $logs = ActivityLog::withoutGlobalScope('inventory')->where('user_id', $user->id)->count();
+
+        DB::transaction(function () use ($user, $records, $logs) {
+            // Signed out right away
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+
+            if ($records === 0 && $logs === 0) {
+                $user->forceDelete();
+                return;
+            }
+            $user->forceFill([
+                'username'       => mb_substr($user->username, 0, 200) . '#eliminato-' . $user->id,
+                'active'         => false,
+                'remember_token' => null,
+            ])->save();
             $user->delete();
-        } catch (QueryException $e) {
-            return redirect()->route('admin.users.index')
-                ->with('error', "Impossibile eliminare l'utente: ha registrazioni o log associati. Disattivalo invece di eliminarlo.");
-        }
+        });
 
-        return redirect()->route('admin.users.index')
-            ->with('success', 'Utente eliminato con successo.');
+        ActivityLog::create([
+            'user_id'      => Auth::id(),
+            'action'       => 'user_delete',
+            'subject_type' => 'User',
+            'subject_id'   => $user->id,
+            'description'  => "Eliminato l'utente {$name}" . ($records ? " ({$records} registrazioni mantenute)" : ''),
+        ]);
+
+        return redirect()->route('admin.users.index')->with('success', $records
+            ? "Utente {$name} eliminato. Le sue {$records} registrazioni restano nell'inventario con il suo nome."
+            : "Utente {$name} eliminato.");
     }
 }
