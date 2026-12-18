@@ -103,6 +103,11 @@
                             @else
                                 <span class="badge bg-secondary">{{ $record->db_source }}</span>
                             @endif
+                            @if($record->saved_offline)
+                                <span class="badge bg-dark ms-1" title="Registrata sul telefono senza rete e inviata dopo">
+                                    <i class="bi bi-wifi-off"></i> Senza rete
+                                </span>
+                            @endif
                         </td>
                     </tr>
                 </table>

@@ -93,10 +93,37 @@ class ScanController extends Controller
             return $redirect;
         }
 
-        $warehouseName = session('warehouse_name');
-        $areaName      = session('area_name');
+        // Everything the page needs to keep working without network (see public/js/offline-store.js)
+        $tree = Warehouse::where('active', true)
+            ->with([
+                'activeAreas' => fn($q) => $q->orderBy('name'),
+                'activeAreas.activePositions' => fn($q) => $q->orderBy('name'),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->map(fn($w) => [
+                'id'    => $w->id,
+                'name'  => $w->name,
+                'areas' => $w->activeAreas->map(fn($a) => [
+                    'id'        => $a->id,
+                    'name'      => $a->name,
+                    'positions' => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values(),
+                ])->values(),
+            ])->values();
 
-        return view('scan.scanner', compact('warehouseName', 'areaName'));
+        $location = [
+            'warehouse_id'   => (int) session('warehouse_id'),
+            'warehouse_name' => (string) session('warehouse_name'),
+            'area_id'        => session('area_id') ? (int) session('area_id') : null,
+            'position_id'    => session('position_id') ? (int) session('position_id') : null,
+            'area_label'     => (string) session('area_name'),
+        ];
+
+        return view('scan.scanner', [
+            'tree'     => $tree,
+            'location' => $location,
+            'umList'   => $this->umList(),
+        ]);
     }
 
     public function lookupArticle(Request $request)
@@ -132,13 +159,7 @@ class ScanController extends Controller
         $areaId = session('area_id');
         $area   = $areaId ? Area::findOrFail($areaId) : null;
 
-        // UM suggestions from every inventory, so a new inventory starts with the full list
-        $umList = \App\Models\InventoryRecord::withoutGlobalScope('inventory')->whereNotNull('um')
-            ->where('um', '!=', '')
-            ->distinct()
-            ->orderBy('um')
-            ->pluck('um')
-            ->toArray();
+        $umList = $this->umList();
 
         $data = [
             'article_code'  => $request->query('article_code', ''),
@@ -157,6 +178,17 @@ class ScanController extends Controller
         ];
 
         return view('scan.article', $data);
+    }
+
+    /** UM suggestions from every inventory, so a new inventory starts with the full list */
+    private function umList(): array
+    {
+        return InventoryRecord::withoutGlobalScope('inventory')->whereNotNull('um')
+            ->where('um', '!=', '')
+            ->distinct()
+            ->orderBy('um')
+            ->pluck('um')
+            ->toArray();
     }
 
     public function history(Request $request)

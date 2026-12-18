@@ -131,6 +131,12 @@
                     <i class="bi bi-clock-history me-2"></i>Log Attività
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.offline.*') ? 'active' : '' }}"
+                   href="{{ route('admin.offline.index') }}">
+                    <i class="bi bi-wifi-off me-2"></i>Modalità offline
+                </a>
+            </li>
             @endif
         </ul>
         <div class="sidebar-section mt-3">Account</div>

@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ActivityLog;
+use App\Models\Area;
+use App\Models\InventoryRecord;
+use App\Models\Position;
+use App\Models\Warehouse;
+use App\Services\ArticleLookupService;
+use App\Services\OfflineDataService;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+
+/**
+ * Offline mode of the scanner: data copy for lookups without network,
+ * connection check, and the upload of records saved on the phone.
+ */
+class OfflineController extends Controller
+{
+    /** Connection / session check; also keeps the session alive while the phone is online */
+    public function ping(OfflineDataService $data)
+    {
+        return response()->json([
+            'ok'      => true,
+            'user_id' => Auth::id(),
+            'data'    => $data->manifest()['version'] ?? null,
+        ]);
+    }
+
+    public function manifest(OfflineDataService $data)
+    {
+        $manifest = $data->manifest();
+        return $manifest
+            ? response()->json($manifest)
+            : response()->json(['message' => 'Copia dei dati offline non ancora generata sul server.'], 404);
+    }
+
+    /** The gzipped bundle; the browser unpacks it by itself */
+    public function bundle(OfflineDataService $data)
+    {
+        abort_unless(is_file($data->bundlePath()), 404);
+
+        return response()->file($data->bundlePath(), [
+            'Content-Type'     => 'application/json',
+            'Content-Encoding' => 'gzip',
+            'Cache-Control'    => 'no-store',
+        ]);
+    }
+
+    /**
+     * Save the records queued on the phone. Each one carries a client uuid:
+     * one already received is acknowledged again without saving it twice.
+     */
+    public function sync(Request $request, ArticleLookupService $lookup)
+    {
+        $records = $request->input('records');
+        if (! is_array($records) || count($records) > 200) {
+            return response()->json(['message' => 'Richiesta non valida.'], 422);
+        }
+
+        $results = [];
+        foreach ($records as $item) {
+            $uuid = is_array($item) ? (string) ($item['uuid'] ?? '') : '';
+            if (! Str::isUuid($uuid)) {
+                $results[] = ['uuid' => $uuid, 'status' => 'error', 'message' => 'Identificativo non valido.'];
+                continue;
+            }
+            $results[] = ['uuid' => $uuid] + $this->saveOne($item, $lookup);
+        }
+
+        return response()->json(['results' => $results]);
+    }
+
+    private function saveOne(array $item, ArticleLookupService $lookup): array
+    {
+        $existing = InventoryRecord::withoutGlobalScope('inventory')->where('client_uuid', $item['uuid'])->first();
+        if ($existing) {
+            return ['status' => 'duplicate', 'id' => $existing->id];
+        }
+        if ((int) ($item['user_id'] ?? 0) !== Auth::id()) {
+            return ['status' => 'error', 'message' => 'Registrazione di un altro utente.'];
+        }
+
+        // Same input handling and rules as ScanController::saveRecord
+        if (isset($item['sample_count']) && $item['sample_count'] !== '' && $item['sample_count'] !== null) {
+            $item['sample_count'] = (int) str_replace(['.', ',', ' '], '', (string) $item['sample_count']);
+        }
+        foreach (['description', 'um', 'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'db_source',
+                  'sample_count', 'sample_weight', 'total_weight', 'tare', 'notes', 'area_id', 'position_id'] as $k) {
+            if (($item[$k] ?? null) === '') {
+                $item[$k] = null;
+            }
+        }
+
+        $validator = Validator::make($item, [
+            'warehouse_id' => 'required|integer',
+            'area_id'      => 'nullable|integer',
+            'position_id'  => 'nullable|integer',
+            'scanned_at'   => 'nullable|date',
+            'article_code' => 'required|string|max:255',
+            'description'  => 'nullable|string|max:500',
+            'um'           => 'nullable|string|max:50',
+            'lot'          => 'nullable|string|max:255',
+            'esolver_lot'  => 'nullable|string|max:255',
+            'esolver_article_code' => 'nullable|string|max:255',
+            'expiry_date'  => 'nullable|date',
+            'quantity'     => 'required|numeric|min:0',
+            'db_source'    => 'nullable|string|max:50',
+            'sample_count' => 'nullable|integer|min:1',
+            'sample_weight'=> 'nullable|numeric|min:0',
+            'total_weight' => 'nullable|numeric|min:0',
+            'tare'         => 'nullable|numeric|min:0',
+            'notes'        => 'nullable|string|max:1000',
+        ], [
+            'article_code.required' => 'Il codice articolo è obbligatorio.',
+            'quantity.required'     => 'La quantità è obbligatoria.',
+            'quantity.numeric'      => 'La quantità deve essere un numero.',
+            'quantity.min'          => 'La quantità non può essere negativa.',
+        ]);
+        if ($validator->fails()) {
+            return ['status' => 'error', 'message' => $validator->errors()->first()];
+        }
+
+        // The location must still exist and be consistent
+        $warehouse = Warehouse::find($item['warehouse_id']);
+        $area      = $item['area_id'] ? Area::where('id', $item['area_id'])->where('warehouse_id', $item['warehouse_id'])->first() : null;
+        $position  = $item['position_id'] && $area ? Position::where('id', $item['position_id'])->where('area_id', $area->id)->first() : null;
+        if (! $warehouse || ($item['area_id'] && ! $area) || ($item['position_id'] && ! $position)) {
+            return ['status' => 'error', 'message' => 'Magazzino, area o postazione non più esistenti.'];
+        }
+
+        $fields = collect($item)->only([
+            'article_code', 'description', 'um', 'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date',
+            'db_source', 'sample_count', 'sample_weight', 'total_weight', 'tare', 'notes',
+        ])->all();
+        // As in saveRecord: these are stored as null when empty or zero
+        foreach (['esolver_lot', 'esolver_article_code', 'expiry_date', 'tare'] as $k) {
+            $fields[$k] = ($fields[$k] ?? null) ?: null;
+        }
+        $completed = null;
+
+        // Not found in the phone's copy: the lot may be newer than the copy, look it up live now
+        if (($item['db_source'] ?? '') === 'not_found' && ! empty($item['offline_lookup']) && ! empty($item['lookup_input'])) {
+            $live = $lookup->lookup((string) $item['lookup_input']);
+            if (! empty($live['found']) && empty($live['multiple'])) {
+                $completed = "prima: {$fields['article_code']} non trovato";
+                $fields = array_merge($fields, [
+                    'article_code'         => $live['article_code'],
+                    'description'          => $live['description'] ?? $fields['description'],
+                    'lot'                  => $live['lot'] ?? $fields['lot'],
+                    'esolver_lot'          => $live['esolver_lot'] ?? null,
+                    'esolver_article_code' => $live['esolver_article_code'] ?? null,
+                    'expiry_date'          => $fields['expiry_date'] ?: ($live['expiry_date'] ?? null),
+                    'db_source'            => $live['source'],
+                ]);
+            }
+        }
+
+        // Time of the scan on the phone (kept only when plausible)
+        $scannedAt = null;
+        if (! empty($item['scanned_at'])) {
+            try {
+                $t = Carbon::parse($item['scanned_at'])->setTimezone(config('app.timezone'));
+                if ($t->lte(now()->addMinutes(10)) && $t->gte(now()->subDays(30))) {
+                    $scannedAt = $t;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $record = new InventoryRecord($fields + [
+            'user_id'       => Auth::id(),
+            'warehouse_id'  => $warehouse->id,
+            'area_id'       => $area?->id,
+            'position_id'   => $position?->id,
+            'client_uuid'   => $item['uuid'],
+            'saved_offline' => ! empty($item['offline']),
+        ]);
+        $record->quantity = InventoryRecord::normalizeQuantity(
+            $item['quantity'], $fields['um'] ?? null, ($item['sample_count'] ?? null) !== null
+        );
+        $record->db_source = $fields['db_source'] ?? 'not_found';
+        if ($scannedAt) {
+            $record->created_at = $scannedAt;
+        }
+
+        try {
+            $record->save();
+        } catch (QueryException $e) {
+            // Sent twice at the same moment: the other request saved it
+            $again = InventoryRecord::withoutGlobalScope('inventory')->where('client_uuid', $item['uuid'])->first();
+            if ($again) {
+                return ['status' => 'duplicate', 'id' => $again->id];
+            }
+            throw $e;
+        }
+
+        ActivityLog::create([
+            'user_id'      => Auth::id(),
+            'action'       => 'scan_save',
+            'subject_type' => 'InventoryRecord',
+            'subject_id'   => $record->id,
+            'description'  => "Scansione articolo {$record->article_code} lotto {$record->lot} qty {$record->quantity}"
+                . (! empty($item['offline']) ? ' (registrata senza rete, inviata ' . now()->format('d/m H:i') . ')' : '')
+                . ($completed ? " (dati completati all'invio, {$completed})" : ''),
+        ]);
+
+        return ['status' => 'saved', 'id' => $record->id];
+    }
+}

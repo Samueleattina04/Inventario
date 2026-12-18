@@ -14,7 +14,7 @@ class InventoryRecord extends Model
         'article_code', 'esolver_article_code', 'description', 'um', 'lot', 'esolver_lot', 'expiry_date',
         'quantity', 'db_source',
         'sample_count', 'sample_weight', 'total_weight', 'tare',
-        'notes', 'hidden', 'rettified',
+        'notes', 'hidden', 'rettified', 'client_uuid', 'saved_offline',
     ];
 
     protected function casts(): array
@@ -25,6 +25,7 @@ class InventoryRecord extends Model
             'total_weight'  => 'decimal:4',
             'tare'          => 'decimal:4',
             'expiry_date'   => 'date',
+            'saved_offline' => 'boolean',
         ];
     }
 

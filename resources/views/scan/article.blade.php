@@ -82,7 +82,7 @@
                         <td>
                             @if($expiry_date)
                                 @php $exp = \Carbon\Carbon::parse($expiry_date); @endphp
-                                <span class="fw-semibold {{ $exp->isPast() ? 'text-danger' : ($exp->diffInDays() < 30 ? 'text-warning' : 'text-success') }}">
+                                <span class="fw-semibold {{ $exp->isPast() ? 'text-danger' : (now()->diffInDays($exp) < 30 ? 'text-warning' : 'text-success') }}">
                                     {{ $exp->format('d/m/Y') }}
                                 </span>
                             @else

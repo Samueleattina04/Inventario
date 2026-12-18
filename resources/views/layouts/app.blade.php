@@ -36,14 +36,14 @@
                 @if(session('warehouse_name'))
                     <span class="location-badge text-white d-none d-sm-inline">
                         <i class="bi bi-geo-alt-fill"></i>
-                        {{ session('warehouse_name') }} / {{ session('area_name') }}
+                        <span id="navLocation">{{ session('warehouse_name') }} / {{ session('area_name') }}</span>
                     </span>
                 @endif
                 <span class="text-white-50 small d-none d-sm-inline">{{ auth()->user()->name }}</span>
-                <a href="{{ route('history') }}" class="btn btn-outline-light btn-sm">
+                <a href="{{ route('history') }}" id="navHistory" class="btn btn-outline-light btn-sm">
                     <i class="bi bi-clock-history"></i><span class="d-none d-sm-inline ms-1">Storico</span>
                 </a>
-                <form method="POST" action="{{ route('logout') }}" class="m-0">
+                <form method="POST" action="{{ route('logout') }}" class="m-0" id="logoutForm">
                     @csrf
                     <button type="submit" class="btn btn-outline-light btn-sm">
                         <i class="bi bi-box-arrow-right"></i><span class="d-none d-sm-inline ms-1">Esci</span>
@@ -59,7 +59,7 @@
         <div class="bg-primary bg-opacity-10 border-bottom border-primary border-opacity-25 py-1 px-3 d-sm-none">
             <small class="text-primary fw-semibold">
                 <i class="bi bi-geo-alt-fill"></i>
-                {{ session('warehouse_name') }} &rarr; {{ session('area_name') }}
+                <span id="navLocationMobile">{{ session('warehouse_name') }} &rarr; {{ session('area_name') }}</span>
             </small>
         </div>
     @endif

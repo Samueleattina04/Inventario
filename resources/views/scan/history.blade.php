@@ -32,6 +32,15 @@
             </div>
         </form>
 
+        {{-- Records still on this phone (saved without network, not yet sent) --}}
+        <div id="pendingLocal" class="card border-warning shadow-sm mb-3 d-none">
+            <div class="card-header bg-warning-subtle small fw-semibold">
+                <i class="bi bi-phone me-1"></i>Sul telefono, non ancora inviate
+                <span class="text-muted fw-normal">— torna alla scansione sotto WiFi per inviarle</span>
+            </div>
+            <ul class="list-group list-group-flush small" id="pendingLocalList"></ul>
+        </div>
+
         <div id="historyResults">
         @if($search !== '')
             <div class="small text-muted mb-2">
@@ -122,6 +131,21 @@
 @endsection
 
 @section('scripts')
+<script>
+(function () {
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem('inventario-queue-{{ (int) auth()->id() }}') || '[]'); } catch (e) {}
+    if (!q.length) return;
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    document.getElementById('pendingLocalList').innerHTML = q.map(r => `
+        <li class="list-group-item">
+            <strong>${esc(r.article_code)}</strong> · ${esc(r.quantity)} ${esc(r.um || '')} · ${esc(r.lot || '')}
+            <div class="text-muted">${esc(r.location_label || '')} · ${new Date(r.scanned_at).toLocaleString('it-IT')}</div>
+            ${r.error ? `<div class="text-danger">${esc(r.error)}</div>` : ''}
+        </li>`).join('');
+    document.getElementById('pendingLocal').classList.remove('d-none');
+})();
+</script>
 <script>
 // Live search: results update while typing, without reloading the page
 (function () {

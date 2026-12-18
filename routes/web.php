@@ -40,6 +40,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/inventory', [ScanController::class, 'saveRecord'])->name('inventory.save');
     Route::post('/api/article-lookup',   [ScanController::class, 'lookupArticle'])->name('api.article-lookup');
     Route::get('/api/articles/search',   [ScanController::class, 'searchArticles'])->name('api.articles.search');
+
+    // Offline mode: data copy for lookups without network, connection check, upload of queued records
+    Route::get('/api/offline/ping',      [\App\Http\Controllers\OfflineController::class, 'ping'])->name('api.offline.ping');
+    Route::get('/api/offline/manifest',  [\App\Http\Controllers\OfflineController::class, 'manifest'])->name('api.offline.manifest');
+    Route::get('/api/offline/bundle',    [\App\Http\Controllers\OfflineController::class, 'bundle'])->name('api.offline.bundle');
+    Route::post('/api/offline/sync',     [\App\Http\Controllers\OfflineController::class, 'sync'])->name('api.offline.sync');
 });
 
 // Admin + Backoffice routes (read/edit access)
@@ -86,6 +92,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::delete('/inventory/{record}',   [InventoryController::class, 'destroy'])->name('inventory.destroy');
 
     Route::get('/api/active-operators', [DashboardController::class, 'activeOperators'])->name('api.active-operators');
+
+    // Offline mode: status of the data copy and comparison of the offline lookup with the live one
+    Route::get('/offline',            [\App\Http\Controllers\Admin\OfflineCheckController::class, 'index'])->name('offline.index');
+    Route::get('/api/offline/sample', [\App\Http\Controllers\Admin\OfflineCheckController::class, 'sample'])->name('api.offline.sample');
 
     Route::get('/activity-log', [ActivityLogController::class, 'index'])->name('activity_log.index');
 
