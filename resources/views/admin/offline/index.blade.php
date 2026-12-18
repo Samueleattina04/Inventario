@@ -102,7 +102,7 @@
             <button type="button" class="btn btn-primary" id="runCheck" @disabled(! $manifest)>
                 <i class="bi bi-play-fill me-1"></i>Avvia verifica
             </button>
-            <span id="checkStatus" class="small text-muted"></span>
+            <span id="checkStatus" class="small text-muted" style="white-space:pre-wrap"></span>
         </div>
         <div id="checkSummary"></div>
         <div class="table-responsive">
@@ -131,6 +131,18 @@
         const beforeHash = raw.split('#')[0];
         if (/[a-zA-Z]/.test(beforeHash)) return { lot: raw };
         return { lot: beforeHash };
+    }
+    // On a server error show its text (e.g. a PHP fatal error) instead of "not valid JSON"
+    async function readJson(resp, what) {
+        const text = await resp.text();
+        try {
+            const data = JSON.parse(text);
+            if (!resp.ok) throw new Error(data.message || ('HTTP ' + resp.status));
+            return data;
+        } catch (e) {
+            const plain = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            throw new Error(`${what} (HTTP ${resp.status}): ` + (e instanceof SyntaxError ? plain.slice(0, 600) : e.message));
+        }
     }
     const norm = v => (v === undefined || v === null || v === '' || v === false) ? '' : String(v);
     function compare(a, b) {
@@ -164,8 +176,8 @@
             const dlMs = Math.round(t1 - t0);
 
             statusEl.textContent = 'Preparazione campioni…';
-            const samples = await (await fetch(@json(route('admin.api.offline.sample')) + '?n=' + document.getElementById('sampleSize').value,
-                { headers: { Accept: 'application/json' } })).json();
+            const samples = await readJson(await fetch(@json(route('admin.api.offline.sample')) + '?n=' + document.getElementById('sampleSize').value,
+                { headers: { Accept: 'application/json' } }), 'campioni');
 
             let ok = 0, bad = 0;
             const byKind = {};
@@ -173,11 +185,11 @@
                 const s = samples[i];
                 statusEl.textContent = `Confronto ${i + 1} / ${samples.length}…`;
                 const lot = parseQrInput(s.input.trim()).lot;
-                const live = await (await fetch(@json(route('api.article-lookup')), {
+                const live = await readJson(await fetch(@json(route('api.article-lookup')), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF },
                     body: JSON.stringify({ lot, scan_type: 'unified' }),
-                })).json();
+                }), 'ricerca di ' + s.input);
                 const offline = OfflineLookup.lookup(lot);
                 const diffs = compare(live, offline);
                 byKind[s.kind] = byKind[s.kind] || { ok: 0, bad: 0 };

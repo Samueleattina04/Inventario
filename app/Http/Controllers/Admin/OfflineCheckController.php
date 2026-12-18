@@ -21,6 +21,12 @@ class OfflineCheckController extends Controller
 
     public function sample(OfflineDataService $data)
     {
-        return response()->json($data->sampleInputs((int) min(100, max(5, (int) request('n', 40)))));
+        // Reading the samples from Access over the network can take longer than the default 30 s
+        @set_time_limit(300);
+        try {
+            return response()->json($data->sampleInputs((int) min(100, max(5, (int) request('n', 40)))));
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
+        }
     }
 }
