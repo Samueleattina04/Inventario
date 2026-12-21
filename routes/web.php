@@ -31,6 +31,7 @@ Route::middleware(['auth', 'viewer'])->prefix('viewer')->name('viewer.')->group(
 Route::middleware(['auth', 'quality'])->prefix('qualita')->name('quality.')->group(function () {
     Route::get('/',          [QualityController::class, 'index'])->name('index');
     Route::post('/controllo', [QualityController::class, 'check'])->name('check');
+    Route::get('/file',       [QualityController::class, 'download'])->name('download');
 });
 
 // Choose which inventory the admin / viewer pages show (role checked in the controller)

@@ -29,6 +29,12 @@ class QualityLotCheckService
         'saldomag lotto kg'  => 'kg',
     ];
 
+    /** Columns shown first in the detail of each logistic unit (lowercase header), in this order */
+    public const DETAIL_FIRST = [
+        'unità logistica', 'unita logistica', 'safety', 'esito', 'motivo sintetico', 'motivo safety (valori e fonti)',
+        'giudizio', 'nota giudizio', 'extra/normal',
+    ];
+
     /** Worst first */
     public const SAFETY_ORDER = ['Bloccata', 'Sospetta', 'Da analizzare', 'Conforme'];
 
@@ -48,12 +54,26 @@ class QualityLotCheckService
      */
     public function readFile(string $path): array
     {
+        return $this->readWithDetails($path)['lots'];
+    }
+
+    /**
+     * Like readFile, and each lot also gets 'details': one entry per logistic unit (row of the file)
+     * with every non-empty column, as shown in Excel.
+     *
+     * @return array{lots: array<string, array>, sheet: string, headers: string[]}
+     */
+    public function readWithDetails(string $path): array
+    {
         $reader = IOFactory::createReaderForFile($path);
         $reader->setReadDataOnly(true);
         $spreadsheet = $reader->load($path);
 
         $rows = null;
         $map  = null;
+        $shown = [];
+        $headers = [];
+        $sheetName = '';
         // The lot table is not always the active sheet (the file also has a "Riepilogo" sheet)
         foreach ($spreadsheet->getAllSheets() as $sheet) {
             $sheetRows = $sheet->toArray(null, true, false, false);
@@ -62,6 +82,10 @@ class QualityLotCheckService
                 if (isset($found['lot'])) {
                     $map  = $found;
                     $rows = array_slice($sheetRows, $i + 1);
+                    $headers = array_map(fn ($h) => trim(preg_replace('/\s+/u', ' ', (string) $h)), $row);
+                    // The same rows as Excel shows them (dates, decimals), for the details
+                    $shown = array_slice($sheet->toArray(null, true, true, false), $i + 1);
+                    $sheetName = $sheet->getTitle();
                     break 2;
                 }
             }
@@ -73,8 +97,23 @@ class QualityLotCheckService
             throw new RuntimeException('Nel file non è stata trovata la colonna "Lotto".');
         }
 
+        // Detail columns: the known ones first, then the others as they are in the file
+        $order = [];
+        foreach (self::DETAIL_FIRST as $name) {
+            foreach ($headers as $i => $h) {
+                if ($h !== '' && mb_strtolower($h) === $name && ! in_array($i, $order, true)) {
+                    $order[] = $i;
+                }
+            }
+        }
+        foreach ($headers as $i => $h) {
+            if ($h !== '' && $i !== $map['lot'] && ! in_array($i, $order, true)) {
+                $order[] = $i;
+            }
+        }
+
         $lots = [];
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
             $get = fn (string $field) => isset($map[$field]) ? trim((string) ($row[$map[$field]] ?? '')) : '';
 
             $key = self::normalizeLot($row[$map['lot']] ?? '');
@@ -91,6 +130,21 @@ class QualityLotCheckService
                 'safety'      => [],
                 'judgements'  => [],
                 'kg'          => null,
+                'details'     => [],
+            ];
+
+            $fields = [];
+            foreach ($order as $i) {
+                $value = trim((string) ($shown[$index][$i] ?? $row[$i] ?? ''));
+                if ($value !== '') {
+                    $fields[$headers[$i]] = $value;
+                }
+            }
+            $lot['details'][] = [
+                'unit'      => $get('unit'),
+                'safety'    => $get('safety'),
+                'judgement' => $get('judgement'),
+                'fields'    => $fields,
             ];
 
             $lot['units']++;
@@ -116,9 +170,38 @@ class QualityLotCheckService
             $lot['judgements'] = array_keys($lot['judgements']);
             $lot['safety']     = $this->sortSafety($lot['safety']);
             $lot['worst']      = array_key_first($lot['safety']);
+            // Worst units first
+            usort($lot['details'], fn ($a, $b) => self::safetyRank($a['safety']) <=> self::safetyRank($b['safety']));
         }
+        unset($lot);
 
-        return $lots;
+        return ['lots' => $lots, 'sheet' => $sheetName, 'headers' => array_values(array_filter($headers))];
+    }
+
+    /** 0 = worst. Accepts names ("Bloccata") and codes ("4", "4 - Bloccata"). */
+    public static function safetyRank(?string $value): int
+    {
+        $v = mb_strtolower(trim((string) $value));
+        return match (true) {
+            $v === ''                                           => 9,
+            str_contains($v, 'blocc') || preg_match('/^4\b/', $v) === 1 => 0,
+            str_contains($v, 'sospett') || preg_match('/^3\b/', $v) === 1 => 1,
+            str_contains($v, 'analizz') || preg_match('/^1\b/', $v) === 1 => 2,
+            str_contains($v, 'conform') || preg_match('/^2\b/', $v) === 1 => 3,
+            default                                             => 4,
+        };
+    }
+
+    /** Bootstrap badge classes of a safety / judgement value */
+    public static function badgeClass(?string $value): string
+    {
+        return match (self::safetyRank($value)) {
+            0       => 'bg-danger',
+            1       => 'bg-warning text-dark',
+            2       => 'bg-secondary',
+            3       => 'bg-success',
+            default => 'bg-light text-dark border',
+        };
     }
 
     /**
@@ -211,11 +294,66 @@ class QualityLotCheckService
 
     private function sortSafety(array $counts): array
     {
-        uksort($counts, function ($a, $b) {
-            $ia = array_search($a, self::SAFETY_ORDER, true);
-            $ib = array_search($b, self::SAFETY_ORDER, true);
-            return ($ia === false ? 99 : $ia) <=> ($ib === false ? 99 : $ib) ?: strcmp($a, $b);
-        });
+        uksort($counts, fn ($a, $b) => self::safetyRank($a) <=> self::safetyRank($b) ?: strcmp($a, $b));
         return $counts;
+    }
+
+    // ---------------------------------------------------------------- last uploaded file
+
+    private function dir(): string
+    {
+        return storage_path('app/quality');
+    }
+
+    /** Read the file and keep it as the current one: the page analyses it until a new one is uploaded */
+    public function storeLatest(string $path, string $originalName, string $uploadedBy): array
+    {
+        $data = $this->readWithDetails($path) + [
+            'file_name'   => $originalName,
+            'uploaded_at' => now()->toIso8601String(),
+            'uploaded_by' => $uploadedBy,
+        ];
+        if (! $data['lots']) {
+            throw new RuntimeException('Il file non contiene lotti.');
+        }
+
+        if (! is_dir($this->dir())) {
+            mkdir($this->dir(), 0775, true);
+        }
+        $tmp = $this->dir() . '/latest.json.tmp';
+        file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        // Windows: rename over an existing file can fail while it is being read
+        for ($try = 0; $try < 10 && ! @rename($tmp, $this->dir() . '/latest.json'); $try++) {
+            @unlink($this->dir() . '/latest.json');
+            usleep(100000);
+        }
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION)) === 'xls' ? 'xls' : 'xlsx';
+        foreach (['xlsx', 'xls'] as $old) {
+            @unlink($this->dir() . "/latest.$old");
+        }
+        @copy($path, $this->dir() . "/latest.$ext");
+
+        return $data;
+    }
+
+    /** The last uploaded file, already read; null when none was uploaded yet */
+    public function latest(): ?array
+    {
+        $file = $this->dir() . '/latest.json';
+        if (! is_file($file)) {
+            return null;
+        }
+        $data = json_decode((string) file_get_contents($file), true);
+        return is_array($data) && ! empty($data['lots']) ? $data : null;
+    }
+
+    public function latestOriginalPath(): ?string
+    {
+        foreach (['xlsx', 'xls'] as $ext) {
+            if (is_file($p = $this->dir() . "/latest.$ext")) {
+                return $p;
+            }
+        }
+        return null;
     }
 }

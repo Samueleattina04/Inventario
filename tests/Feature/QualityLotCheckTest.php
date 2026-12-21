@@ -17,7 +17,16 @@ class QualityLotCheckTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const HEADER = ['Lotto', 'Unità logistica', 'Safety', 'Motivo sintetico', 'Giudizio', 'Articolo', 'Descrizione', 'Magazzino', 'SaldoMag lotto kg'];
+    private const HEADER = ['Lotto', 'Unità logistica', 'Safety', 'Motivo sintetico', 'Giudizio', 'Articolo', 'Descrizione', 'Magazzino', 'SaldoMag lotto kg', 'Motivo safety (valori e fonti)', 'Nota giudizio', 'Extra/Normal', 'Aflatossina B1'];
+
+    protected function tearDown(): void
+    {
+        // The last uploaded file is kept on disk: do not leave it to the next test
+        foreach (glob(storage_path('app/quality/latest.*')) as $f) {
+            @unlink($f);
+        }
+        parent::tearDown();
+    }
 
     private function qualityFile(array $rows): UploadedFile
     {
@@ -63,8 +72,8 @@ class QualityLotCheckTest extends TestCase
         $this->record($other,  ['lot' => 'ALTRO-INV']);                          // other inventory
 
         $file = $this->qualityFile([
-            ['3246-7426281', 'BIG 1', 'Conforme', '', 'Verde', 'BLEND', 'BLEND PISTACCHIO', '64', 30000],
-            ['3246-7426281', 'BIG 2', 'Sospetta', '', 'Verde', 'BLEND', 'BLEND PISTACCHIO', '64', 30000],
+            ['3246-7426281', 'BIG 1', 'Conforme', '', 'Verde', 'BLEND', 'BLEND PISTACCHIO', '64', 30000, '', '', 'Normal', 1.2],
+            ['3246-7426281', 'BIG 2', 'Sospetta', 'Aflatossine alte', 'Giallo', 'BLEND', 'BLEND PISTACCHIO', '64', 30000, 'B1 9,5 (lab. X)', 'Da ricontrollare', 'Extra', 9.5],
             ['2620-LV26B', 'unità 1', 'Conforme', '', 'Verde', 'USA', 'PISTACCHIO USA', '43, 42', 22404],
             ['NASCOSTO', 'intero lotto', 'Bloccata', '', 'Rosso', 'B', '', '35', 100],
             ['ALTRO-INV', 'intero lotto', 'Da analizzare', '', 'In attesa', 'C', '', '35', 50],
@@ -75,7 +84,10 @@ class QualityLotCheckTest extends TestCase
             'file' => $file, 'inventory_id' => $chosen->id,
         ]);
 
-        $response->assertOk();
+        $response->assertRedirect(route('quality.index', ['inventory_id' => $chosen->id]));
+
+        // The page analyses the last uploaded file: no need to upload it again
+        $response = $this->get(route('quality.index', ['inventory_id' => $chosen->id]))->assertOk();
         $result = $response->viewData('result');
 
         $this->assertSame(['2620-LV26B', '3246-7426281'], array_column($result['in_both'], 'lot'));
@@ -89,7 +101,21 @@ class QualityLotCheckTest extends TestCase
         $this->assertEqualsWithDelta(1000, $blend['inventory']['qty']['KG'], 0.001);
         $this->assertSame(['OMNI-1', 'OMNI-2'], $blend['inventory']['omni_lots']);
 
-        $response->assertSee('Nel file ma non inventariati')->assertSee('3246-7426281');
+        $response->assertSee('Nel file ma non inventariati')->assertSee('3246-7426281')->assertSee('Safety_per_Unit.xlsx')
+            ->assertDontSee('Registr.');
+
+        // Details of every logistic unit, worst first, with every value of the file
+        $this->assertSame(['BIG 2', 'BIG 1'], array_column($blend['details'], 'unit'));
+        $big2 = $blend['details'][0]['fields'];
+        $this->assertSame(['Unità logistica', 'Safety', 'Motivo sintetico', 'Motivo safety (valori e fonti)', 'Giudizio',
+            'Nota giudizio', 'Extra/Normal', 'Articolo', 'Descrizione', 'Magazzino', 'SaldoMag lotto kg', 'Aflatossina B1'], array_keys($big2));
+        $response->assertSee('B1 9,5 (lab. X)')->assertSee('Da ricontrollare')->assertSee('Aflatossina B1')
+            ->assertSee('Giudizio: Giallo')->assertSee('<option value="giallo">Giallo (1)</option>', false);
+
+        // Another inventory, same file
+        $this->get(route('quality.index', ['inventory_id' => $other->id]))->assertOk()
+            ->assertViewHas('result', fn ($r) => array_column($r['in_both'], 'lot') === ['ALTRO-INV']);
+        $this->get(route('quality.download'))->assertOk();
         $this->assertSame(1, ActivityLog::withoutGlobalScopes()->where('action', 'quality_check')->count());
     }
 
