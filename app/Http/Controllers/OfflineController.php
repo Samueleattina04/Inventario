@@ -29,6 +29,8 @@ class OfflineController extends Controller
             'ok'      => true,
             'user_id' => Auth::id(),
             'data'    => $data->manifest()['version'] ?? null,
+            // The page keeps this token for its posts: a stale one would be refused (419)
+            'csrf'    => csrf_token(),
         ]);
     }
 
@@ -63,20 +65,44 @@ class OfflineController extends Controller
             return response()->json(['message' => 'Richiesta non valida.'], 422);
         }
 
+        // IIS stops a PHP request that runs too long: answer well before, with the records done so far.
+        // The phone sends the others right after (records left out of the answer stay queued).
+        @set_time_limit(120);
+        $started = microtime(true);
+        $elapsed = fn() => microtime(true) - $started;
+        // Pages loaded before this version read any non-saved status as "still to send" and would resend at once
+        $canRetry = (int) $request->input('v', 1) >= 2;
+
         $results = [];
         foreach ($records as $item) {
+            if ($results && $elapsed() > self::SYNC_BUDGET) {
+                break;
+            }
             $uuid = is_array($item) ? (string) ($item['uuid'] ?? '') : '';
             if (! Str::isUuid($uuid)) {
                 $results[] = ['uuid' => $uuid, 'status' => 'error', 'message' => 'Identificativo non valido.'];
                 continue;
             }
-            $results[] = ['uuid' => $uuid] + $this->saveOne($item, $lookup);
+            try {
+                $results[] = ['uuid' => $uuid] + $this->saveOne($item, $lookup, $elapsed() < self::LIVE_LOOKUP_BUDGET);
+            } catch (\Throwable $e) {
+                // One record must never block the others
+                report($e);
+                $results[] = $canRetry
+                    ? ['uuid' => $uuid, 'status' => 'retry']
+                    : ['uuid' => $uuid, 'status' => 'error', 'message' => 'Errore del server, premi Riprova tra poco.'];
+            }
         }
 
-        return response()->json(['results' => $results]);
+        return response()->json(['results' => $results], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
-    private function saveOne(array $item, ArticleLookupService $lookup): array
+    /** Seconds after which no more records are started in one request */
+    private const SYNC_BUDGET = 15;
+    /** Seconds after which records not found on the phone are saved as they are, without looking them up again */
+    private const LIVE_LOOKUP_BUDGET = 6;
+
+    private function saveOne(array $item, ArticleLookupService $lookup, bool $liveLookup = true): array
     {
         $existing = InventoryRecord::withoutGlobalScope('inventory')->where('client_uuid', $item['uuid'])->first();
         if ($existing) {
@@ -145,8 +171,13 @@ class OfflineController extends Controller
         $completed = null;
 
         // Not found in the phone's copy: the lot may be newer than the copy, look it up live now
-        if (($item['db_source'] ?? '') === 'not_found' && ! empty($item['offline_lookup']) && ! empty($item['lookup_input'])) {
-            $live = $lookup->lookup((string) $item['lookup_input']);
+        if ($liveLookup && ($item['db_source'] ?? '') === 'not_found' && ! empty($item['offline_lookup']) && ! empty($item['lookup_input'])) {
+            try {
+                $live = $lookup->lookup((string) $item['lookup_input']);
+            } catch (\Throwable $e) {
+                report($e);
+                $live = [];
+            }
             if (! empty($live['found']) && empty($live['multiple'])) {
                 $completed = "prima: {$fields['article_code']} non trovato";
                 if (! empty($live['esolver_lot_choices'])) {

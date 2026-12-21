@@ -277,8 +277,8 @@ class ArticleLookupService
                     return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
-                        'article_code' => $row['CodGestionale'] ?? $id,
-                        'description'  => $row['Nome comerc Ingrediente'] ?? '',
+                        'article_code' => self::utf8($row['CodGestionale'] ?? $id),
+                        'description'  => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                         'um'           => $this->resolveUm($row['UM']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
@@ -296,8 +296,8 @@ class ArticleLookupService
                     return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
-                        'article_code' => $row['CodGestionale'] ?: ($row['CodiceAziendale'] ?? $id),
-                        'description'  => $row['Nome commerciale PA'] ?? '',
+                        'article_code' => self::utf8($row['CodGestionale'] ?: ($row['CodiceAziendale'] ?? $id)),
+                        'description'  => self::utf8($row['Nome commerciale PA'] ?? ''),
                         'um'           => $this->resolveUm($row['unimis']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
@@ -419,8 +419,8 @@ class ArticleLookupService
                 return [
                     'found'        => true,
                     'source'       => 'access',
-                    'article_code' => $row['CodGestionale'],
-                    'description'  => $row['Nome comerc Ingrediente'] ?? '',
+                    'article_code' => self::utf8($row['CodGestionale']),
+                    'description'  => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                     'um'           => $this->resolveUm($row['UM']),
                     'lot'          => $fullLot,
                     'lot_match'    => true,
@@ -438,8 +438,8 @@ class ArticleLookupService
                 return [
                     'found'        => true,
                     'source'       => 'access',
-                    'article_code' => $row['CodGestionale'] ?: $row['CodiceAziendale'],
-                    'description'  => $row['Nome commerciale PA'] ?? '',
+                    'article_code' => self::utf8($row['CodGestionale'] ?: $row['CodiceAziendale']),
+                    'description'  => self::utf8($row['Nome commerciale PA'] ?? ''),
                     'um'           => $this->resolveUm($row['unimis']),
                     'lot'          => $fullLot,
                     'lot_match'    => true,
@@ -612,8 +612,8 @@ class ArticleLookupService
             $stmt->execute([$like, $like]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $results[] = [
-                    'code'        => $row['CodGestionale'] ?: (string) $row['IDIngrediente'],
-                    'description' => $row['Nome comerc Ingrediente'] ?? '',
+                    'code'        => self::utf8($row['CodGestionale'] ?: (string) $row['IDIngrediente']),
+                    'description' => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                     'um_label'    => $this->resolveUm($row['UM']),
                     'type'        => 'ingrediente',
                 ];
@@ -629,8 +629,8 @@ class ArticleLookupService
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $code = $row['CodGestionale'] ?: ($row['CodiceAziendale'] ?: (string) $row['IDProdottoAziendale']);
                 $results[] = [
-                    'code'        => $code,
-                    'description' => $row['Nome commerciale PA'] ?? '',
+                    'code'        => self::utf8($code),
+                    'description' => self::utf8($row['Nome commerciale PA'] ?? ''),
                     'um_label'    => $this->resolveUm($row['unimis']),
                     'type'        => 'prodotto',
                 ];
@@ -677,6 +677,16 @@ class ArticleLookupService
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->accessPdoInstance = $pdo;
         return $pdo;
+    }
+
+    /** Access (ODBC) returns text in Windows-1252: convert it, or JSON responses and MySQL reject accented letters */
+    public static function utf8(mixed $v): ?string
+    {
+        if ($v === null) {
+            return null;
+        }
+        $v = (string) $v;
+        return mb_check_encoding($v, 'UTF-8') ? $v : mb_convert_encoding($v, 'UTF-8', 'Windows-1252');
     }
 
     private function resolveUm(mixed $umId): string

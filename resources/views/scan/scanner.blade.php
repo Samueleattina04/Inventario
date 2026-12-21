@@ -403,7 +403,7 @@
 <script src="/js/jsQR.js"></script>
 <script src="/js/qr-photo.js?v=3"></script>
 <script src="/js/offline-lookup.js?v=3"></script>
-<script src="/js/offline-store.js?v=1"></script>
+<script src="/js/offline-store.js?v=2"></script>
 <script>
 const USER_ID   = {{ (int) auth()->id() }};
 const TREE      = @json($tree);
@@ -470,7 +470,7 @@ let pushingLocation = false;
 async function pushLocation() {
     if (!location_.pending || pushingLocation || !OfflineStore.isOnline()) return;
     pushingLocation = true;
-    const body = new URLSearchParams({ _token: CSRF, warehouse_id: location_.warehouse_id,
+    const body = new URLSearchParams({ _token: OfflineStore.csrf(), warehouse_id: location_.warehouse_id,
         area_id: location_.area_id || '', position_id: location_.position_id || '' });
     try {
         const resp = await OfflineStore.request(URLS.location, { method: 'POST', body,
@@ -644,10 +644,10 @@ document.getElementById('netBar').addEventListener('click', () => {
 });
 document.getElementById('syncNowBtn').addEventListener('click', async () => {
     await OfflineStore.ping();
-    if (!OfflineStore.isOnline()) { showToast('Nessuna connessione al server.', 'warning'); return; }
+    if (!OfflineStore.isOnline()) { showToast('Il server non risponde (WiFi assente o server occupato). Le registrazioni restano sul telefono: riprovo da solo.', 'warning'); return; }
     await OfflineStore.sync();
     const s = OfflineStore.status();
-    showToast(s.pending ? `${s.pending} registrazioni ancora da inviare.` : 'Tutte le registrazioni sono state inviate.', s.pending ? 'warning' : 'success');
+    showToast(s.pending ? `${s.pending} registrazioni ancora da inviare.` + (s.lastSyncError ? ' ' + s.lastSyncError : '') : 'Tutte le registrazioni sono state inviate.', s.pending ? 'warning' : 'success');
 });
 document.getElementById('refreshDataBtn').addEventListener('click', async () => {
     if (!OfflineStore.isOnline()) { showToast('Serve il WiFi per aggiornare i dati.', 'warning'); return; }
@@ -771,7 +771,7 @@ async function lookupAny(lot) {
         try {
             const resp = await OfflineStore.request(URLS.lookup, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': OfflineStore.csrf() },
                 body: JSON.stringify({ lot, scan_type: 'unified' }),
             }, 8000);
             if (resp.ok) return { data: await resp.json(), offline: false };

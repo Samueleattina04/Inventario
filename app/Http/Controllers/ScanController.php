@@ -135,7 +135,7 @@ class ScanController extends Controller
 
         $result = app(ArticleLookupService::class)->lookup(trim($request->lot));
 
-        return response()->json($result);
+        return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function searchArticles(Request $request)
@@ -144,7 +144,7 @@ class ScanController extends Controller
 
         $results = app(ArticleLookupService::class)->searchArticles(trim($request->q));
 
-        return response()->json($results);
+        return response()->json($results, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function showArticle(Request $request)

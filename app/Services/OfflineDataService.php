@@ -174,7 +174,7 @@ class OfflineDataService
     private function rows(string $section): \Generator
     {
         $sql = fn() => DB::connection('articles_sqlsrv');
-        $str = fn($v) => $v === null ? null : (string) $v;
+        $str = fn($v) => \App\Services\ArticleLookupService::utf8($v); // Access text is Windows-1252
 
         switch ($section) {
             case 'L':

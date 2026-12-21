@@ -19,6 +19,7 @@
     let dataLoading = false;
     let syncPromise = null;
     let syncAgain = false;
+    let lastSyncError = null;     // why the last send failed: shown by "Invia ora"
     const listeners = [];
 
     // ── helpers ──────────────────────────────────────────────────────────
@@ -185,32 +186,53 @@
         syncPromise = (async () => {
             const done = {};
             try {
+                const later = new Set();   // records the server asked to send again later
+                let tokenRefreshed = false;
+                lastSyncError = null;
                 do {
                     syncAgain = false;
                     for (;;) {
-                        const batch = readQueue().filter(r => !r.error).slice(0, 50);
+                        const batch = readQueue().filter(r => !r.error && !later.has(r.uuid)).slice(0, 20);
                         if (!batch.length) break;
-                        let resp;
+                        let resp, data;
                         try {
                             resp = await request(cfg.urls.sync, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf },
-                                body: JSON.stringify({ records: batch }),
-                            }, 30000);
+                                body: JSON.stringify({ v: 2, records: batch }),
+                            }, 90000);
                         } catch (e) {
-                            setOnline(false);
+                            // Timeout: the server is busy, not unreachable; the next ping decides
+                            if (e && e.name === 'AbortError') {
+                                lastSyncError = 'Il server è lento a rispondere: riprovo tra poco.';
+                            } else {
+                                lastSyncError = 'Server non raggiungibile.';
+                                setOnline(false);
+                            }
                             return done;
                         }
-                        if (authFailed(resp)) return done;
-                        if (!resp.ok) {
+                        if (resp.status === 419 && !tokenRefreshed) {
+                            // Security token of the page out of date: take a fresh one and send again
+                            tokenRefreshed = true;
+                            await ping(true);
+                            continue;
+                        }
+                        if (authFailed(resp)) { lastSyncError = 'Sessione scaduta: accedi di nuovo.'; return done; }
+                        try {
+                            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                            data = await resp.json();
+                        } catch (e) {
                             // Server error: try again at the next ping
-                            console.warn('Sync failed', resp.status);
+                            console.warn('Sync failed', resp.status, e);
+                            lastSyncError = `Errore del server (${resp.status}): riprovo tra poco.`;
                             return done;
                         }
                         setOnline(true);
-                        const data = await resp.json();
                         const byId = {};
-                        (data.results || []).forEach(r => { byId[r.uuid] = r; done[r.uuid] = r; });
+                        (data.results || []).forEach(r => {
+                            byId[r.uuid] = r;
+                            if (r.status === 'retry') later.add(r.uuid); else done[r.uuid] = r;
+                        });
                         const q = readQueue()
                             .filter(r => !(byId[r.uuid] && (byId[r.uuid].status === 'saved' || byId[r.uuid].status === 'duplicate')))
                             .map(r => (byId[r.uuid] && byId[r.uuid].status === 'error' ? Object.assign(r, { error: byId[r.uuid].message || 'Errore' }) : r));
@@ -227,13 +249,15 @@
     }
 
     // ── connection ────────────────────────────────────────────────────────
-    async function ping() {
+    async function ping(tokenOnly = false) {
         try {
-            const resp = await request(cfg.urls.ping, {}, 6000);
+            const resp = await request(cfg.urls.ping, {}, 10000);
             if (authFailed(resp)) { setOnline(true); return; }
             if (!resp.ok) { setOnline(false); return; }
             const data = await resp.json();
             if (data.user_id !== cfg.userId) { sessionExpired = true; emit(); return; }
+            if (data.csrf) cfg.csrf = data.csrf;
+            if (tokenOnly) return;
             sessionExpired = false;
             setOnline(true);
             if (readQueue().some(r => !r.error)) sync();
@@ -253,6 +277,7 @@
             dataReady: OfflineLookup.ready(),
             dataLoading,
             dataInfo,
+            lastSyncError,
         };
     }
 
@@ -278,6 +303,7 @@
         queue: readQueue,
         status,
         isOnline: () => online,
+        csrf: () => cfg.csrf,
         setOnline,
         request,
         onChange: fn => listeners.push(fn),
