@@ -48,6 +48,12 @@
                         <th class="text-muted" style="width:40%">Codice</th>
                         <td><code>{{ $record->article_code }}</code></td>
                     </tr>
+                    @if($record->esolver_article_code)
+                    <tr>
+                        <th class="text-muted">Codice Esolver</th>
+                        <td><code>{{ $record->esolver_article_code }}</code> <small class="text-muted">(da OmniTrack)</small></td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Descrizione</th>
                         <td>{{ $record->description ?: '—' }}</td>
@@ -60,6 +66,12 @@
                         <th class="text-muted">Lotto</th>
                         <td>{{ $record->lot ?: '—' }}</td>
                     </tr>
+                    @if($record->esolver_lot)
+                    <tr>
+                        <th class="text-muted">Lotto Esolver</th>
+                        <td>{{ $record->esolver_lot }} <small class="text-muted">(da OmniTrack)</small></td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Scadenza</th>
                         <td>
@@ -91,6 +103,11 @@
                             @else
                                 <span class="badge bg-secondary">{{ $record->db_source }}</span>
                             @endif
+                            @if($record->saved_offline)
+                                <span class="badge bg-dark ms-1" title="Registrata sul telefono senza rete e inviata dopo">
+                                    <i class="bi bi-wifi-off"></i> Senza rete
+                                </span>
+                            @endif
                         </td>
                     </tr>
                 </table>
@@ -119,7 +136,7 @@
                     </tr>
                     <tr>
                         <th class="text-muted">Area</th>
-                        <td>{{ $record->area?->name ?? '—' }}</td>
+                        <td>{{ $record->area_label ?: '—' }}</td>
                     </tr>
                     @if($record->sample_count)
                     <tr>

@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="author" content="Samuele Attinà">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Admin') — Inventario</title>
@@ -131,6 +132,12 @@
                     <i class="bi bi-clock-history me-2"></i>Log Attività
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.offline.*') ? 'active' : '' }}"
+                   href="{{ route('admin.offline.index') }}">
+                    <i class="bi bi-wifi-off me-2"></i>Modalità offline
+                </a>
+            </li>
             @endif
         </ul>
         <div class="sidebar-section mt-3">Account</div>
@@ -149,6 +156,9 @@
                 </form>
             </li>
         </ul>
+        <div class="px-3 pb-3 text-white-50 text-center" style="font-size:.72rem;">
+            Creata e sviluppata da<br><strong class="text-white">Samuele Attinà</strong>
+        </div>
     </nav>
 
     <!-- Sidebar backdrop (mobile) -->
@@ -167,9 +177,13 @@
                     @yield('breadcrumb')
                 </ol>
             </nav>
+            <div class="ms-auto">
+                @include('partials.inventory-switcher')
+            </div>
         </div>
 
         <div class="p-3 p-md-4">
+            @include('partials.inventory-banner')
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
@@ -185,6 +199,7 @@
 
             @yield('content')
         </div>
+        @include('partials.credits')
     </div>
 </div>
 

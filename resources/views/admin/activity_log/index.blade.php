@@ -28,7 +28,7 @@
                     <option value="">Tutti</option>
                     @foreach($users as $u)
                         <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>
-                            {{ $u->name }}
+                            {{ $u->display_name }}
                         </option>
                     @endforeach
                 </select>
@@ -42,6 +42,8 @@
                     <option value="admin_delete" {{ request('action') === 'admin_delete' ? 'selected' : '' }}>Eliminazione</option>
                     <option value="admin_hide"   {{ request('action') === 'admin_hide'   ? 'selected' : '' }}>Nascondi</option>
                     <option value="admin_unhide" {{ request('action') === 'admin_unhide' ? 'selected' : '' }}>Ripristino</option>
+                    <option value="user_delete"  {{ request('action') === 'user_delete'  ? 'selected' : '' }}>Utente eliminato</option>
+                    <option value="user_import"  {{ request('action') === 'user_import'  ? 'selected' : '' }}>Utenti importati</option>
                 </select>
             </div>
             <div class="col-12 col-md-2 d-flex gap-2">
@@ -97,7 +99,7 @@
                             <span class="badge bg-success">{{ $log->action_label }}</span>
                         @elseif($log->action === 'admin_edit')
                             <span class="badge bg-primary">{{ $log->action_label }}</span>
-                        @elseif($log->action === 'admin_delete')
+                        @elseif(in_array($log->action, ['admin_delete', 'user_delete']))
                             <span class="badge bg-danger">{{ $log->action_label }}</span>
                         @elseif($log->action === 'admin_hide')
                             <span class="badge bg-secondary">{{ $log->action_label }}</span>
@@ -135,6 +137,7 @@
                                         'notes'          => 'Note',
                                         'warehouse_name' => 'Magazzino',
                                         'area_name'      => 'Area',
+                                        'position_name'  => 'Postazione',
                                         'sample_count'   => 'Pezzi campione',
                                         'sample_weight'  => 'Peso campione (kg)',
                                         'total_weight'   => 'Peso totale (kg)',

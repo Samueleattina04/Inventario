@@ -28,7 +28,7 @@ class ActivityLogController extends Controller
         }
 
         $logs  = $query->paginate(50)->withQueryString();
-        $users = User::orderBy('name')->get();
+        $users = User::withTrashed()->orderBy('name')->get();
 
         return view('admin.activity_log.index', compact('logs', 'users'));
     }

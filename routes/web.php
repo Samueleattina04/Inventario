@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\RettificaController;
 use App\Http\Controllers\Admin\EsolverReferenceController;
 use App\Http\Controllers\Admin\EsolverDetailController;
+use App\Http\Controllers\Admin\InventorySessionController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login');
@@ -25,6 +26,10 @@ Route::middleware(['auth', 'viewer'])->prefix('viewer')->name('viewer.')->group(
     Route::get('/', [ViewerController::class, 'index'])->name('index');
 });
 
+// Choose which inventory the admin / viewer pages show (role checked in the controller)
+Route::post('/inventari/{inventory}/visualizza', [InventorySessionController::class, 'view'])
+    ->middleware('auth')->name('inventories.view');
+
 // Operator routes
 Route::middleware('auth')->group(function () {
     Route::get('/location',  [ScanController::class, 'location'])->name('location');
@@ -35,6 +40,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/inventory', [ScanController::class, 'saveRecord'])->name('inventory.save');
     Route::post('/api/article-lookup',   [ScanController::class, 'lookupArticle'])->name('api.article-lookup');
     Route::get('/api/articles/search',   [ScanController::class, 'searchArticles'])->name('api.articles.search');
+
+    // Offline mode: data copy for lookups without network, connection check, upload of queued records
+    Route::get('/api/offline/ping',      [\App\Http\Controllers\OfflineController::class, 'ping'])->name('api.offline.ping');
+    Route::get('/api/offline/manifest',  [\App\Http\Controllers\OfflineController::class, 'manifest'])->name('api.offline.manifest');
+    Route::get('/api/offline/bundle',    [\App\Http\Controllers\OfflineController::class, 'bundle'])->name('api.offline.bundle');
+    Route::post('/api/offline/sync',     [\App\Http\Controllers\OfflineController::class, 'sync'])->name('api.offline.sync');
 });
 
 // Admin + Backoffice routes (read/edit access)
@@ -58,17 +69,37 @@ Route::middleware(['auth', 'admin_or_backoffice'])->prefix('admin')->name('admin
 
 // Admin-only routes
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('users/import',  [UserController::class, 'importForm'])->name('users.import');
-    Route::post('users/import', [UserController::class, 'import'])->name('users.import.store');
+    Route::post('/inventari',                       [InventorySessionController::class, 'store'])->name('inventories.store');
+    Route::put('/inventari/{inventory}',            [InventorySessionController::class, 'update'])->name('inventories.update');
+    Route::post('/inventari/{inventory}/attiva',    [InventorySessionController::class, 'activate'])->name('inventories.activate');
+
+    Route::post('users/bulk-active', [UserController::class, 'bulkActive'])->name('users.bulk_active');
+    Route::get('users/import/modello',  [UserController::class, 'importTemplate'])->name('users.import.template');
+    Route::post('users/import',         [UserController::class, 'importPreview'])->name('users.import');
+    Route::get('users/import',          [UserController::class, 'importShow'])->name('users.import.show');
+    Route::post('users/import/confirm', [UserController::class, 'importConfirm'])->name('users.import.confirm');
     Route::resource('users', UserController::class);
     Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle_active');
+    Route::get('warehouses/export',          [WarehouseController::class, 'export'])->name('warehouses.export');
+    Route::post('warehouses/import',         [WarehouseController::class, 'importPreview'])->name('warehouses.import');
+    Route::post('warehouses/import/confirm', [WarehouseController::class, 'importConfirm'])->name('warehouses.import.confirm');
     Route::resource('warehouses', WarehouseController::class);
 
     Route::post('warehouses/{warehouse}/areas',           [WarehouseController::class, 'storeArea'])->name('warehouses.areas.store');
     Route::put('warehouses/{warehouse}/areas/{area}',    [WarehouseController::class, 'updateArea'])->name('warehouses.areas.update');
     Route::delete('warehouses/{warehouse}/areas/{area}', [WarehouseController::class, 'destroyArea'])->name('warehouses.areas.destroy');
 
+    Route::post('warehouses/{warehouse}/areas/{area}/positions',              [WarehouseController::class, 'storePosition'])->name('warehouses.positions.store');
+    Route::put('warehouses/{warehouse}/areas/{area}/positions/{position}',    [WarehouseController::class, 'updatePosition'])->name('warehouses.positions.update');
+    Route::delete('warehouses/{warehouse}/areas/{area}/positions/{position}', [WarehouseController::class, 'destroyPosition'])->name('warehouses.positions.destroy');
+
     Route::delete('/inventory/{record}',   [InventoryController::class, 'destroy'])->name('inventory.destroy');
+
+    Route::get('/api/active-operators', [DashboardController::class, 'activeOperators'])->name('api.active-operators');
+
+    // Offline mode: status of the data copy and comparison of the offline lookup with the live one
+    Route::get('/offline',            [\App\Http\Controllers\Admin\OfflineCheckController::class, 'index'])->name('offline.index');
+    Route::get('/api/offline/sample', [\App\Http\Controllers\Admin\OfflineCheckController::class, 'sample'])->name('api.offline.sample');
 
     Route::get('/activity-log', [ActivityLogController::class, 'index'])->name('activity_log.index');
 
@@ -77,6 +108,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     Route::get('/esolver-detail',         [EsolverDetailController::class, 'index'])->name('esolver-detail.index');
     Route::post('/esolver-detail/import', [EsolverDetailController::class, 'import'])->name('esolver-detail.import');
+    Route::post('/esolver-detail/import-categories', [EsolverDetailController::class, 'importCategories'])->name('esolver-detail.import-categories');
     Route::get('/esolver-detail/export',       [EsolverDetailController::class, 'export'])->name('esolver-detail.export');
     Route::get('/esolver-detail/export-excel', [EsolverDetailController::class, 'exportExcel'])->name('esolver-detail.export-excel');
 });

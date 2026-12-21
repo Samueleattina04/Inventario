@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Area;
 use App\Models\InventoryRecord;
+use App\Models\Position;
 use App\Models\Warehouse;
 use App\Services\ArticleLookupService;
 use Illuminate\Http\Request;
@@ -14,7 +15,10 @@ class ScanController extends Controller
     public function location()
     {
         $warehouses = Warehouse::where('active', true)
-            ->with(['activeAreas' => fn($q) => $q->orderBy('name')])
+            ->with([
+                'activeAreas' => fn($q) => $q->orderBy('name'),
+                'activeAreas.activePositions' => fn($q) => $q->orderBy('name'),
+            ])
             ->orderBy('name')
             ->get();
 
@@ -26,6 +30,7 @@ class ScanController extends Controller
         $request->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
             'area_id'      => 'nullable|exists:areas,id',
+            'position_id'  => 'nullable|exists:positions,id',
         ]);
 
         $warehouse = Warehouse::with('activeAreas')->findOrFail($request->warehouse_id);
@@ -43,14 +48,40 @@ class ScanController extends Controller
                 ->firstOrFail();
         }
 
+        // An area with positions (shelves, rows…) needs one of them
+        $position = null;
+        if ($area && $area->activePositions()->exists()) {
+            if (! $request->filled('position_id')) {
+                return back()->withErrors(['position_id' => 'Seleziona una postazione.'])->withInput();
+            }
+            $position = Position::where('id', $request->position_id)
+                ->where('area_id', $area->id)
+                ->where('active', true)
+                ->firstOrFail();
+        }
+
         session([
             'warehouse_id'   => $warehouse->id,
             'warehouse_name' => $warehouse->name,
             'area_id'        => $area?->id,
-            'area_name'      => $area?->name ?? '',
+            'position_id'    => $position?->id,
+            // Shown as "Area › Postazione" on the operator screens
+            'area_name'      => $area ? $area->name . ($position ? ' › ' . $position->name : '') : '',
         ]);
 
         return redirect()->route('scan');
+    }
+
+    /** The chosen area got positions after the operator picked it: a position must be chosen first */
+    private function missingPosition()
+    {
+        $areaId = session('area_id');
+        if ($areaId && ! session('position_id')
+            && Position::where('area_id', $areaId)->where('active', true)->exists()) {
+            return redirect()->route('location')
+                ->withErrors(['position_id' => 'Quest\'area ora ha delle postazioni: seleziona la postazione in cui ti trovi.']);
+        }
+        return null;
     }
 
     public function scanner()
@@ -58,11 +89,41 @@ class ScanController extends Controller
         if (! session('warehouse_id')) {
             return redirect()->route('location');
         }
+        if ($redirect = $this->missingPosition()) {
+            return $redirect;
+        }
 
-        $warehouseName = session('warehouse_name');
-        $areaName      = session('area_name');
+        // Everything the page needs to keep working without network (see public/js/offline-store.js)
+        $tree = Warehouse::where('active', true)
+            ->with([
+                'activeAreas' => fn($q) => $q->orderBy('name'),
+                'activeAreas.activePositions' => fn($q) => $q->orderBy('name'),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->map(fn($w) => [
+                'id'    => $w->id,
+                'name'  => $w->name,
+                'areas' => $w->activeAreas->map(fn($a) => [
+                    'id'        => $a->id,
+                    'name'      => $a->name,
+                    'positions' => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values(),
+                ])->values(),
+            ])->values();
 
-        return view('scan.scanner', compact('warehouseName', 'areaName'));
+        $location = [
+            'warehouse_id'   => (int) session('warehouse_id'),
+            'warehouse_name' => (string) session('warehouse_name'),
+            'area_id'        => session('area_id') ? (int) session('area_id') : null,
+            'position_id'    => session('position_id') ? (int) session('position_id') : null,
+            'area_label'     => (string) session('area_name'),
+        ];
+
+        return view('scan.scanner', [
+            'tree'     => $tree,
+            'location' => $location,
+            'umList'   => $this->umList(),
+        ]);
     }
 
     public function lookupArticle(Request $request)
@@ -74,7 +135,7 @@ class ScanController extends Controller
 
         $result = app(ArticleLookupService::class)->lookup(trim($request->lot));
 
-        return response()->json($result);
+        return response()->json($result, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function searchArticles(Request $request)
@@ -83,7 +144,7 @@ class ScanController extends Controller
 
         $results = app(ArticleLookupService::class)->searchArticles(trim($request->q));
 
-        return response()->json($results);
+        return response()->json($results, 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function showArticle(Request $request)
@@ -91,22 +152,22 @@ class ScanController extends Controller
         if (! session('warehouse_id')) {
             return redirect()->route('location');
         }
+        if ($redirect = $this->missingPosition()) {
+            return $redirect;
+        }
 
         $areaId = session('area_id');
         $area   = $areaId ? Area::findOrFail($areaId) : null;
 
-        $umList = \App\Models\InventoryRecord::whereNotNull('um')
-            ->where('um', '!=', '')
-            ->distinct()
-            ->orderBy('um')
-            ->pluck('um')
-            ->toArray();
+        $umList = $this->umList();
 
         $data = [
             'article_code'  => $request->query('article_code', ''),
             'description'   => $request->query('description', ''),
             'um'            => $request->query('um', ''),
             'lot'           => $request->query('lot', ''),
+            'esolver_lot'   => $request->query('esolver_lot', ''),
+            'esolver_article_code' => $request->query('esolver_article_code', ''),
             'expiry_date'   => $request->query('expiry_date', ''),
             'db_source'     => $request->query('db_source', 'not_found'),
             'lot_match'     => filter_var($request->query('lot_match', 'false'), FILTER_VALIDATE_BOOLEAN),
@@ -119,14 +180,44 @@ class ScanController extends Controller
         return view('scan.article', $data);
     }
 
-    public function history()
+    /** UM suggestions from every inventory, so a new inventory starts with the full list */
+    private function umList(): array
     {
-        $records = \App\Models\InventoryRecord::with(['warehouse', 'area'])
-            ->where('user_id', Auth::id())
-            ->orderByDesc('created_at')
-            ->paginate(30);
+        return InventoryRecord::withoutGlobalScope('inventory')->whereNotNull('um')
+            ->where('um', '!=', '')
+            ->distinct()
+            ->orderBy('um')
+            ->pluck('um')
+            ->toArray();
+    }
 
-        return view('scan.history', compact('records'));
+    public function history(Request $request)
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $records = \App\Models\InventoryRecord::with(['warehouse', 'area', 'position'])
+            ->where('user_id', Auth::id())
+            ->when($search !== '', function ($query) use ($search) {
+                // Each word must match one of the fields (e.g. "pasta brolo")
+                foreach (preg_split('/\s+/', $search) as $word) {
+                    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
+                    $query->where(function ($q) use ($like) {
+                        $q->where('article_code', 'like', $like)
+                          ->orWhere('description', 'like', $like)
+                          ->orWhere('lot', 'like', $like)
+                          ->orWhere('esolver_lot', 'like', $like)
+                          ->orWhere('notes', 'like', $like)
+                          ->orWhereHas('warehouse', fn($w) => $w->where('name', 'like', $like))
+                          ->orWhereHas('area', fn($a) => $a->where('name', 'like', $like))
+                          ->orWhereHas('position', fn($p) => $p->where('name', 'like', $like));
+                    });
+                }
+            })
+            ->orderByDesc('created_at')
+            ->paginate(30)
+            ->withQueryString();
+
+        return view('scan.history', compact('records', 'search'));
     }
 
     public function saveRecord(Request $request)
@@ -140,6 +231,8 @@ class ScanController extends Controller
             'description'  => 'nullable|string|max:500',
             'um'           => 'nullable|string|max:50',
             'lot'          => 'nullable|string|max:255',
+            'esolver_lot'  => 'nullable|string|max:255',
+            'esolver_article_code' => 'nullable|string|max:255',
             'expiry_date'  => 'nullable|date',
             'quantity'     => 'required|numeric|min:0',
             'db_source'    => 'nullable|string|max:50',
@@ -158,17 +251,19 @@ class ScanController extends Controller
         if (! session('warehouse_id')) {
             return redirect()->route('location');
         }
-
         $record = InventoryRecord::create([
             'user_id'      => Auth::id(),
             'warehouse_id' => session('warehouse_id'),
             'area_id'      => session('area_id'),
+            'position_id'  => session('position_id'),
             'article_code' => $request->article_code,
             'description'  => $request->description,
             'um'           => $request->um,
             'lot'          => $request->lot,
+            'esolver_lot'  => $request->esolver_lot ?: null,
+            'esolver_article_code' => $request->esolver_article_code ?: null,
             'expiry_date'  => $request->expiry_date ?: null,
-            'quantity'     => $request->quantity,
+            'quantity'     => InventoryRecord::normalizeQuantity($request->quantity, $request->um, $request->filled('sample_count')),
             'db_source'    => $request->db_source ?? 'not_found',
             'sample_count' => $request->sample_count,
             'sample_weight'=> $request->sample_weight,

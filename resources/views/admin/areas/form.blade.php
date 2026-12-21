@@ -66,18 +66,6 @@
                         @enderror
                     </div>
 
-                    <div class="mb-3">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="has_weight_calculator"
-                                name="has_weight_calculator" value="1"
-                                {{ old('has_weight_calculator', isset($area) && $area->has_weight_calculator ? '1' : '0') === '1' ? 'checked' : '' }}>
-                            <label class="form-check-label fw-semibold" for="has_weight_calculator">
-                                <i class="bi bi-calculator me-1"></i>Abilita calcolatore peso
-                            </label>
-                            <div class="form-text">Se abilitato, nella schermata di inserimento comparirà il calcolatore peso.</div>
-                        </div>
-                    </div>
-
                     <div class="mb-4">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="active" name="active"

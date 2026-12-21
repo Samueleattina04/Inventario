@@ -6,16 +6,22 @@ use App\Models\InventoryRecord;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyles
+class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyles, WithProperties
 {
+    public function properties(): array
+    {
+        return ['creator' => 'Samuele Attinà', 'company' => 'Inventario — creata e sviluppata da Samuele Attinà'];
+    }
+
     public function __construct(private array $filters = []) {}
 
     public function query()
     {
-        $query = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $query = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', false)
             ->orderBy('created_at');
 
@@ -43,7 +49,10 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $search = $this->filters['search'];
             $query->where(function ($q) use ($search) {
                 $q->where('article_code', 'like', "%{$search}%")
-                  ->orWhere('lot', 'like', "%{$search}%");
+                  ->orWhere('lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_article_code', 'like', "%{$search}%")
+                  ->orWhereHas('position', fn($p) => $p->where('name', 'like', "%{$search}%"));
             });
         }
         if (! empty($this->filters['source'])) {
@@ -68,10 +77,13 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             'Data/Ora',
             'Magazzino',
             'Area',
+            'Postazione',
             'Codice Articolo',
+            'Codice Esolver',
             'Descrizione',
             'UM',
             'Lotto',
+            'Lotto Esolver',
             'Scadenza',
             'Quantità',
             'DB Provenienza',
@@ -91,10 +103,13 @@ class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyle
             $record->created_at?->format('d/m/Y H:i:s') ?? '',
             $record->warehouse?->name ?? '',
             $record->area?->name ?? '',
+            $record->position?->name ?? '',
             $record->article_code,
+            $record->esolver_article_code ?? '',
             $record->description,
             $record->um ?? '',
             $record->lot ?? '',
+            $record->esolver_lot ?? '',
             $record->expiry_date?->format('d/m/Y') ?? '',
             $record->quantity,
             $record->db_source_label,

@@ -64,7 +64,7 @@
                 <select name="user_id" class="form-select">
                     <option value="">Tutti</option>
                     @foreach($operators as $u)
-                        <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>{{ $u->name }}</option>
+                        <option value="{{ $u->id }}" {{ request('user_id') == $u->id ? 'selected' : '' }}>{{ $u->display_name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -128,7 +128,7 @@
                             <td class="small">{{ $lot->user?->name }}</td>
                             <td class="small">
                                 <div class="fw-semibold">{{ $lot->warehouse?->name }}</div>
-                                <div class="text-muted">{{ $lot->area?->name }}</div>
+                                <div class="text-muted">{{ $lot->area_label }}</div>
                             </td>
                             <td class="small text-muted font-monospace">{{ $lot->lot }}</td>
                             <td class="text-end fw-bold pe-3">{{ number_format($lot->quantity, 2, ',', '.') }}</td>

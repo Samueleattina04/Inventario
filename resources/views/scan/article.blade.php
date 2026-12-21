@@ -59,12 +59,30 @@
                             @endif
                         </td>
                     </tr>
+                    @if($esolver_article_code)
+                    <tr>
+                        <th class="text-muted">Codice Esolver</th>
+                        <td class="fw-semibold">
+                            <code>{{ $esolver_article_code }}</code>
+                            <small class="text-muted d-block">da OmniTrack (CodArtEsolver)</small>
+                        </td>
+                    </tr>
+                    @endif
+                    @if($esolver_lot)
+                    <tr>
+                        <th class="text-muted">Lotto Esolver</th>
+                        <td class="fw-semibold">
+                            {{ $esolver_lot }}
+                            <small class="text-muted d-block">da OmniTrack (Codice lotto fornitore)</small>
+                        </td>
+                    </tr>
+                    @endif
                     <tr>
                         <th class="text-muted">Scadenza</th>
                         <td>
                             @if($expiry_date)
                                 @php $exp = \Carbon\Carbon::parse($expiry_date); @endphp
-                                <span class="fw-semibold {{ $exp->isPast() ? 'text-danger' : ($exp->diffInDays() < 30 ? 'text-warning' : 'text-success') }}">
+                                <span class="fw-semibold {{ $exp->isPast() ? 'text-danger' : (now()->diffInDays($exp) < 30 ? 'text-warning' : 'text-success') }}">
                                     {{ $exp->format('d/m/Y') }}
                                 </span>
                             @else
@@ -95,6 +113,8 @@
             <input type="hidden" name="description" value="{{ $description }}">
             <input type="hidden" name="um" value="{{ $um }}">
             <input type="hidden" name="lot" value="{{ $lot }}">
+            <input type="hidden" name="esolver_lot" value="{{ $esolver_lot }}">
+            <input type="hidden" name="esolver_article_code" value="{{ $esolver_article_code }}">
             <input type="hidden" name="db_source" value="{{ $db_source }}">
             <input type="hidden" name="expiry_date" value="{{ $expiry_date }}">
 
@@ -153,6 +173,7 @@
                             </button>
                             <small class="text-muted d-block text-center mt-1">
                                 Formula: ((Peso totale − Tara) ÷ Peso campione) × Pezzi campione
+                                <br>Se l'unità di misura è a pezzi il risultato è arrotondato per difetto.
                             </small>
                             <div class="alert alert-warning py-2 px-3 mt-2 mb-0 text-start" style="font-size:0.8rem">
                                 <i class="bi bi-info-circle me-1"></i>
@@ -241,6 +262,11 @@
 
 @section('scripts')
 <script>
+const PIECE_UMS = @json(array_map('strtoupper', config('inventory.piece_ums', [])));
+function isPieceUm(um) {
+    return PIECE_UMS.includes(String(um || '').trim().toUpperCase());
+}
+
 function parseCount(val) {
     return parseInt(val.replace(/\./g, '').replace(/,/g, '').trim(), 10);
 }
@@ -262,7 +288,9 @@ function calculateQty() {
         return;
     }
 
-    const qty = (netWeight / sw) * sc;
+    let qty = (netWeight / sw) * sc;
+    // Pieces can only be whole: round down (the epsilon keeps 99.9999999 at 100)
+    if (isPieceUm(document.getElementById('um-select').value)) qty = Math.floor(qty + 1e-9);
     const display = Number.isInteger(qty) ? qty.toString() : parseFloat(qty.toFixed(4)).toString();
     document.getElementById('quantity').value = display;
     document.getElementById('quantity').focus();

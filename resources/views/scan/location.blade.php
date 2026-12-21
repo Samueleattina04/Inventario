@@ -8,7 +8,7 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-primary text-white py-3">
                 <h5 class="mb-0 fw-bold">
-                    <i class="bi bi-geo-alt-fill me-2"></i>Seleziona Magazzino e Area
+                    <i class="bi bi-geo-alt-fill me-2"></i>Seleziona Magazzino, Area e Postazione
                 </h5>
             </div>
             <div class="card-body p-3 p-md-4">
@@ -37,8 +37,8 @@
                             @foreach($warehouses as $warehouse)
                                 <option
                                     value="{{ $warehouse->id }}"
-                                    data-areas="{{ json_encode($warehouse->activeAreas->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code])) }}"
-                                    {{ old('warehouse_id') == $warehouse->id ? 'selected' : '' }}
+                                    data-areas="{{ json_encode($warehouse->activeAreas->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code, 'positions' => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values()])->values()) }}"
+                                    {{ old('warehouse_id', $errors->has('position_id') ? session('warehouse_id') : '') == $warehouse->id ? 'selected' : '' }}
                                 >
                                     {{ $warehouse->name }} ({{ $warehouse->code }})
                                 </option>
@@ -53,6 +53,7 @@
                         <label for="area_id" class="form-label fw-semibold fs-5">
                             <i class="bi bi-layers me-1"></i>Area
                         </label>
+                        <input type="text" id="areaFilter" class="form-control mb-2 d-none" placeholder="Cerca area…" autocomplete="off">
                         <select
                             id="area_id"
                             name="area_id"
@@ -66,6 +67,24 @@
                         @enderror
                         <div id="areaAlert" class="alert alert-warning mt-2 d-none">
                             <i class="bi bi-exclamation-triangle-fill me-1"></i>Seleziona un'area.
+                        </div>
+                    </div>
+
+                    <div class="mb-4 d-none" id="positionSection">
+                        <label for="position_id" class="form-label fw-semibold fs-5">
+                            <i class="bi bi-grid-3x3-gap me-1"></i>Postazione
+                        </label>
+                        <input type="text" id="positionFilter" class="form-control mb-2 d-none" placeholder="Cerca postazione…" autocomplete="off">
+                        <select
+                            id="position_id"
+                            name="position_id"
+                            class="form-select form-select-lg @error('position_id') is-invalid @enderror"
+                        ></select>
+                        @error('position_id')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
+                        <div id="positionAlert" class="alert alert-warning mt-2 d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Seleziona una postazione.
                         </div>
                     </div>
 
@@ -99,68 +118,147 @@
 <script>
 const warehouseSelect = document.getElementById('warehouse_id');
 const areaSelect      = document.getElementById('area_id');
+const positionSelect  = document.getElementById('position_id');
+const positionSection = document.getElementById('positionSection');
+const areaFilter      = document.getElementById('areaFilter');
+const positionFilter  = document.getElementById('positionFilter');
 const submitBtn       = document.getElementById('submitBtn');
 const areaAlert       = document.getElementById('areaAlert');
+const positionAlert   = document.getElementById('positionAlert');
+const FILTER_FROM     = 12; // show the search box for lists at least this long
+
+let areas = [];               // areas of the chosen warehouse
 let warehouseHasAreas = false;
+let oldAreaId     = '{{ old('area_id', $errors->has('position_id') ? session('area_id') : '') }}';
+let oldPositionId = '{{ old('position_id') }}';
+
+function currentArea() {
+    return areas.find(a => String(a.id) === areaSelect.value) || null;
+}
+function areaNeedsPosition() {
+    const a = currentArea();
+    return !!(a && a.positions && a.positions.length);
+}
+function refreshSubmit() {
+    submitBtn.disabled = (warehouseHasAreas && !areaSelect.value) || (areaNeedsPosition() && !positionSelect.value);
+}
+
+// Fill a select with items whose name matches the filter text; keeps the current value when still listed
+function fillSelect(select, items, placeholder, filterText, keep) {
+    const words = (filterText || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = items.filter(it => words.every(w => it.name.toLowerCase().includes(w)));
+    select.innerHTML = '';
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = shown.length ? placeholder : '— Nessun risultato —';
+    select.appendChild(first);
+    shown.forEach(it => {
+        const opt = document.createElement('option');
+        opt.value = it.id;
+        opt.textContent = it.name;
+        select.appendChild(opt);
+    });
+    if (keep && shown.some(it => String(it.id) === String(keep))) select.value = keep;
+    // A single match is selected straight away
+    if (!select.value && shown.length === 1 && words.length) select.value = shown[0].id;
+}
+
+function updatePositions() {
+    positionAlert.classList.add('d-none');
+    const a = currentArea();
+    const list = a && a.positions ? a.positions : [];
+    if (!list.length) {
+        positionSection.classList.add('d-none');
+        positionSelect.innerHTML = '';
+        positionFilter.value = '';
+        refreshSubmit();
+        return;
+    }
+    positionSection.classList.remove('d-none');
+    positionFilter.classList.toggle('d-none', list.length < FILTER_FROM);
+    fillSelect(positionSelect, list, '— Seleziona postazione —', positionFilter.value, positionSelect.value || oldPositionId);
+    if (list.length === 1) positionSelect.value = list[0].id;
+    oldPositionId = '';
+    refreshSubmit();
+}
 
 function updateAreas(warehouseId) {
     areaSelect.innerHTML = '';
     areaSelect.disabled  = true;
     areaAlert.classList.add('d-none');
-    warehouseHasAreas    = false;
+    areaFilter.value = '';
+    areaFilter.classList.add('d-none');
+    positionFilter.value = '';
+    warehouseHasAreas = false;
+    areas = [];
 
     if (!warehouseId) {
         areaSelect.innerHTML = '<option value="">— Prima seleziona un magazzino —</option>';
-        submitBtn.disabled   = true;
+        updatePositions();
+        submitBtn.disabled = true;
         return;
     }
 
     const option = warehouseSelect.querySelector(`option[value="${warehouseId}"]`);
     if (!option) return;
-
-    const areas = JSON.parse(option.dataset.areas || '[]');
+    areas = JSON.parse(option.dataset.areas || '[]');
 
     if (areas.length === 0) {
         // Magazzino senza aree: si può procedere subito
         areaSelect.innerHTML = '<option value="">Nessuna area</option>';
-        submitBtn.disabled   = false;
+        updatePositions();
+        submitBtn.disabled = false;
         return;
     }
 
     // Magazzino con aree: area obbligatoria
-    warehouseHasAreas    = true;
-    areaSelect.innerHTML = '<option value="">— Seleziona area —</option>';
-    areas.forEach(area => {
-        const opt       = document.createElement('option');
-        opt.value       = area.id;
-        opt.textContent = area.name;
-        areaSelect.appendChild(opt);
-    });
-    areaSelect.disabled  = false;
-    submitBtn.disabled   = true;
-
-    // Ripristina selezione precedente
-    const oldAreaId = '{{ old('area_id') }}';
-    if (oldAreaId) {
-        areaSelect.value = oldAreaId;
-        if (areaSelect.value) submitBtn.disabled = false;
-    }
+    warehouseHasAreas = true;
+    areaFilter.classList.toggle('d-none', areas.length < FILTER_FROM);
+    fillSelect(areaSelect, areas, '— Seleziona area —', '', oldAreaId);
+    oldAreaId = '';
+    areaSelect.disabled = false;
+    updatePositions();
 }
 
-areaSelect.addEventListener('change', function() {
+areaSelect.addEventListener('change', function () {
     areaAlert.classList.add('d-none');
-    submitBtn.disabled = warehouseHasAreas && !this.value;
+    positionFilter.value = '';
+    positionSelect.value = '';
+    updatePositions();
 });
+positionSelect.addEventListener('change', function () {
+    positionAlert.classList.add('d-none');
+    refreshSubmit();
+});
+areaFilter.addEventListener('input', function () {
+    const keep = areaSelect.value;
+    fillSelect(areaSelect, areas, '— Seleziona area —', this.value, keep);
+    if (areaSelect.value !== keep) { positionFilter.value = ''; positionSelect.value = ''; }
+    updatePositions();
+});
+positionFilter.addEventListener('input', function () {
+    const a = currentArea();
+    fillSelect(positionSelect, a ? a.positions : [], '— Seleziona postazione —', this.value, positionSelect.value);
+    refreshSubmit();
+});
+// Enter in a search box must not submit the form
+[areaFilter, positionFilter].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); }));
 
-document.getElementById('locationForm').addEventListener('submit', function(e) {
+document.getElementById('locationForm').addEventListener('submit', function (e) {
     if (warehouseHasAreas && !areaSelect.value) {
         e.preventDefault();
         areaAlert.classList.remove('d-none');
         areaSelect.focus();
+        return;
+    }
+    if (areaNeedsPosition() && !positionSelect.value) {
+        e.preventDefault();
+        positionAlert.classList.remove('d-none');
+        positionSelect.focus();
     }
 });
 
-window.addEventListener('DOMContentLoaded', function() {
+window.addEventListener('DOMContentLoaded', function () {
     if (warehouseSelect.value) updateAreas(warehouseSelect.value);
 });
 </script>

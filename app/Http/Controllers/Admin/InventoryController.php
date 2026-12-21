@@ -20,14 +20,14 @@ class InventoryController extends Controller
         request()->session()->save();
 
         $query = $this->applyFilters(
-            InventoryRecord::with(['user', 'warehouse', 'area'])->where('hidden', false)->orderByDesc('created_at'),
+            InventoryRecord::with(['user', 'warehouse', 'area', 'position'])->where('hidden', false)->orderByDesc('created_at'),
             $request
         );
 
         $records    = $query->paginate(30)->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
         $areas      = Area::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
         $ums        = InventoryRecord::whereNotNull('um')->where('um', '!=', '')->distinct()->orderBy('um')->pluck('um');
 
         return view('admin.inventory.index', compact('records', 'warehouses', 'areas', 'operators', 'ums'));
@@ -36,7 +36,7 @@ class InventoryController extends Controller
     public function grouped(Request $request)
     {
         $warehouses = Warehouse::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
 
         // Paginated article summary
         $articles = $this->applyFilters(
@@ -51,7 +51,7 @@ class InventoryController extends Controller
         // Lot details for the articles on this page only
         $codes      = $articles->pluck('article_code');
         $lotDetails = $this->applyFilters(
-                InventoryRecord::with(['warehouse', 'area', 'user'])->where('hidden', false)->orderBy('article_code')->orderByDesc('created_at'),
+                InventoryRecord::with(['warehouse', 'area', 'position', 'user'])->where('hidden', false)->orderBy('article_code')->orderByDesc('created_at'),
                 $request
             )
             ->whereIn('article_code', $codes)
@@ -63,7 +63,7 @@ class InventoryController extends Controller
 
     public function show(InventoryRecord $record)
     {
-        $record->load(['user', 'warehouse', 'area']);
+        $record->load(['user', 'warehouse', 'area', 'position']);
         $rettificaLogs = \App\Models\ActivityLog::with('user')
             ->where('action', 'rettifica')
             ->where('subject_id', $record->id)
@@ -74,8 +74,8 @@ class InventoryController extends Controller
 
     public function edit(InventoryRecord $record)
     {
-        $record->load(['user', 'warehouse', 'area']);
-        $warehouses = Warehouse::orderBy('name')->get()->load('activeAreas');
+        $record->load(['user', 'warehouse', 'area', 'position']);
+        $warehouses = Warehouse::orderBy('name')->get()->load(['activeAreas' => fn($q) => $q->orderBy('name'), 'activeAreas.activePositions' => fn($q) => $q->orderBy('name')]);
         return view('admin.inventory.edit', compact('record', 'warehouses'));
     }
 
@@ -88,10 +88,13 @@ class InventoryController extends Controller
         $request->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
             'area_id'      => 'nullable|exists:areas,id',
+            'position_id'  => 'nullable|exists:positions,id',
             'article_code' => 'required|string|max:255',
             'description'  => 'nullable|string|max:500',
             'um'           => 'nullable|string|max:50',
             'lot'          => 'nullable|string|max:255',
+            'esolver_lot'  => 'nullable|string|max:255',
+            'esolver_article_code' => 'nullable|string|max:255',
             'expiry_date'  => 'nullable|date',
             'quantity'     => 'required|numeric|min:0',
             'sample_count' => 'nullable|integer|min:1',
@@ -108,8 +111,17 @@ class InventoryController extends Controller
             'quantity.min'          => 'La quantità non può essere negativa.',
         ]);
 
-        $fields = ['warehouse_id', 'area_id', 'article_code', 'description', 'um',
-                   'lot', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
+        // The position must belong to the chosen area
+        if ($request->filled('position_id')
+            && ! \App\Models\Position::where('id', $request->position_id)->where('area_id', $request->area_id)->exists()) {
+            return back()->withErrors(['position_id' => 'La postazione non appartiene all\'area scelta.'])->withInput();
+        }
+        if (! $request->filled('area_id')) {
+            $request->merge(['position_id' => null]);
+        }
+
+        $fields = ['warehouse_id', 'area_id', 'position_id', 'article_code', 'description', 'um',
+                   'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
                    'total_weight', 'tare', 'notes'];
 
         // Allow changing db_source only when record was not_found
@@ -117,17 +129,23 @@ class InventoryController extends Controller
             $fields[] = 'db_source';
         }
 
-        $record->load('warehouse', 'area');
+        $record->load('warehouse', 'area', 'position');
         $oldValues = $record->only($fields);
         $oldValues['warehouse_name'] = $record->warehouse?->name;
         $oldValues['area_name']      = $record->area?->name;
+        $oldValues['position_name']  = $record->position?->name;
+
+        $request->merge(['quantity' => InventoryRecord::normalizeQuantity(
+            $request->quantity, $request->um, $request->filled('sample_count')
+        )]);
 
         $record->update($request->only($fields));
-        $record->load('warehouse', 'area');
+        $record->load('warehouse', 'area', 'position');
 
         $newValues = $record->fresh()->only($fields);
         $newValues['warehouse_name'] = $record->warehouse?->name;
         $newValues['area_name']      = $record->area?->name;
+        $newValues['position_name']  = $record->position?->name;
 
         $hasChanges = array_filter(array_keys($oldValues), fn($k) => ($oldValues[$k] ?? null) != ($newValues[$k] ?? null));
 
@@ -167,14 +185,14 @@ class InventoryController extends Controller
     {
         request()->session()->save();
 
-        $records    = InventoryRecord::with(['user', 'warehouse', 'area'])
+        $records    = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])
             ->where('hidden', true)
             ->orderByDesc('created_at')
             ->paginate(30)
             ->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
         $areas      = Area::orderBy('name')->get();
-        $operators  = User::where('role', 'operator')->orderBy('name')->get();
+        $operators  = $this->operatorsForFilter();
 
         return view('admin.inventory.hidden', compact('records', 'warehouses', 'areas', 'operators'));
     }
@@ -213,7 +231,8 @@ class InventoryController extends Controller
     {
         abort_unless(auth()->user()->isAdmin(), 403);
         $filters  = $request->only(['date_from', 'time_from', 'date_to', 'time_to', 'warehouse_id', 'area_id', 'user_id', 'source', 'search', 'um']);
-        $filename = 'inventario_' . now()->format('Ymd_His') . '.xlsx';
+        $inventory = \App\Models\Inventory::current();
+        $filename  = \Illuminate\Support\Str::slug($inventory?->name ?: 'inventario', '_') . '_' . now()->format('Ymd_His') . '.xlsx';
         return Excel::download(new InventoryExport($filters), $filename);
     }
 
@@ -251,6 +270,9 @@ class InventoryController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('article_code', 'like', "%{$search}%")
                   ->orWhere('lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_lot', 'like', "%{$search}%")
+                  ->orWhere('esolver_article_code', 'like', "%{$search}%")
+                  ->orWhereHas('position', fn($p) => $p->where('name', 'like', "%{$search}%"))
                   ->orWhere('id', is_numeric($search) ? $search : null);
             });
         }
@@ -269,5 +291,13 @@ class InventoryController extends Controller
         }
 
         return $query;
+    }
+
+    /** Operators for the filter: also deleted ones, so their records can still be found */
+    private function operatorsForFilter()
+    {
+        return User::withTrashed()->where('role', 'operator')
+            ->where(fn($q) => $q->whereNull('deleted_at')->orWhereHas('inventoryRecords'))
+            ->orderBy('name')->get();
     }
 }

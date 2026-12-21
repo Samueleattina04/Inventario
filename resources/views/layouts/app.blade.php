@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="author" content="Samuele Attinà">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Inventario Magazzino')</title>
@@ -28,17 +29,22 @@
         <span class="navbar-brand mb-0 h1"><i class="bi bi-box-seam me-2"></i>Inventario</span>
         <div class="d-flex align-items-center gap-2">
             @auth
+                @if($activeInventory)
+                    <span class="location-badge text-white d-none d-md-inline" title="Inventario in corso">
+                        <i class="bi bi-journal-check"></i> {{ $activeInventory->name }}
+                    </span>
+                @endif
                 @if(session('warehouse_name'))
                     <span class="location-badge text-white d-none d-sm-inline">
                         <i class="bi bi-geo-alt-fill"></i>
-                        {{ session('warehouse_name') }} / {{ session('area_name') }}
+                        <span id="navLocation">{{ session('warehouse_name') }} / {{ session('area_name') }}</span>
                     </span>
                 @endif
                 <span class="text-white-50 small d-none d-sm-inline">{{ auth()->user()->name }}</span>
-                <a href="{{ route('history') }}" class="btn btn-outline-light btn-sm">
+                <a href="{{ route('history') }}" id="navHistory" class="btn btn-outline-light btn-sm">
                     <i class="bi bi-clock-history"></i><span class="d-none d-sm-inline ms-1">Storico</span>
                 </a>
-                <form method="POST" action="{{ route('logout') }}" class="m-0">
+                <form method="POST" action="{{ route('logout') }}" class="m-0" id="logoutForm">
                     @csrf
                     <button type="submit" class="btn btn-outline-light btn-sm">
                         <i class="bi bi-box-arrow-right"></i><span class="d-none d-sm-inline ms-1">Esci</span>
@@ -54,7 +60,7 @@
         <div class="bg-primary bg-opacity-10 border-bottom border-primary border-opacity-25 py-1 px-3 d-sm-none">
             <small class="text-primary fw-semibold">
                 <i class="bi bi-geo-alt-fill"></i>
-                {{ session('warehouse_name') }} &rarr; {{ session('area_name') }}
+                <span id="navLocationMobile">{{ session('warehouse_name') }} &rarr; {{ session('area_name') }}</span>
             </small>
         </div>
     @endif
@@ -76,6 +82,7 @@
 
     @yield('content')
 </main>
+@include('partials.credits')
 
 <script src="/js/bootstrap.bundle.min.js"></script>
 @yield('scripts')

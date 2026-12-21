@@ -21,6 +21,16 @@ class Area extends Model
         return $this->belongsTo(Warehouse::class);
     }
 
+    public function positions()
+    {
+        return $this->hasMany(Position::class);
+    }
+
+    public function activePositions()
+    {
+        return $this->hasMany(Position::class)->where('active', true);
+    }
+
     public function inventoryRecords()
     {
         return $this->hasMany(InventoryRecord::class);

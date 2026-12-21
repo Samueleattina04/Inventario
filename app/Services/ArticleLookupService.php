@@ -14,7 +14,8 @@ class ArticleLookupService
 
     public function lookup(string $scanned): array
     {
-        $scanned = trim($scanned);
+        // Zebra readers may add ';' after the code: it is not part of it
+        $scanned = trim(rtrim(trim($scanned), ';'));
 
         // Access lots may embed expiry date: "{lot};dd/mm/yyyy"
         $accessExpiry = null;
@@ -60,12 +61,50 @@ class ArticleLookupService
         return $this->notFound($scanned);
     }
 
+    /** Fill a missing expiry (from the scanned code) on the result and on each candidate */
     private function mergeAccessExpiry(array $result, ?string $accessExpiry): array
     {
         if ($accessExpiry !== null && empty($result['expiry_date'])) {
             $result['expiry_date'] = $accessExpiry;
         }
+        if ($accessExpiry !== null && !empty($result['candidates'])) {
+            $result['candidates'] = array_map(fn($c) => $this->mergeAccessExpiry($c, $accessExpiry), $result['candidates']);
+        }
         return $result;
+    }
+
+    // ── Lot shared by several articles ────────────────────────────────────────
+
+    /** Lookup result for one Esolver article holding the given lot */
+    private function esolverLotResult(string $codArt, string $lot, ?string $fallbackExpiry = null): array
+    {
+        $esolverData = $this->getEsolverArticleData($codArt);
+        return [
+            'found'        => true,
+            'source'       => 'sqlsrv',
+            'article_code' => $codArt,
+            'description'  => $esolverData['description'],
+            'um'           => $esolverData['um'],
+            'lot'          => $lot,
+            'lot_match'    => true,
+            'expiry_date'  => $this->getEsolverLotExpiry($codArt, $lot) ?? $fallbackExpiry,
+        ];
+    }
+
+    /**
+     * The lot exists in Esolver under several articles: the operator must pick one.
+     * The first candidate fills the top-level fields so older clients keep working.
+     */
+    private function multipleArticlesResult(iterable $codArts, string $lot, ?string $fallbackExpiry = null): array
+    {
+        $candidates = [];
+        foreach ($codArts as $codArt) {
+            $candidates[] = $this->esolverLotResult((string) $codArt, $lot, $fallbackExpiry);
+        }
+
+        Log::info('Lot shared by several articles', ['lot' => $lot, 'codarts' => array_column($candidates, 'article_code')]);
+
+        return array_merge($candidates[0], ['multiple' => true, 'candidates' => $candidates]);
     }
 
     // ── QR lookup ─────────────────────────────────────────────────────────────
@@ -95,9 +134,13 @@ class ArticleLookupService
         Log::info('QR lookup', ['raw' => $scanned, 'cod_gestionale' => $codGestionale, 'esolver_lot' => $esolverLot]);
 
         // 1. Esolver: cerca lotto + CodArt esatto, o lotto univoco
-        $esolverCodArt = $this->lookupEsolverLot($esolverLot, $codGestionale);
+        [$esolverCodArt, $lotCodArts] = $this->lookupEsolverLot($esolverLot, $codGestionale);
 
         Log::info('QR Esolver result', ['esolver_cod_art' => $esolverCodArt]);
+
+        if (!$esolverCodArt && count($lotCodArts) > 1) {
+            return $this->multipleArticlesResult($lotCodArts, $esolverLot, $qrEmbeddedExpiry);
+        }
 
         // 2. Access: cerca descrizione e UM per CodGestionale
         $accessResult = $this->lookupAccessByCodGestionale($codGestionale, $scanned);
@@ -175,10 +218,7 @@ class ArticleLookupService
         // 1. Esolver: lot might exist in MagProgrLotto
         $result = $this->lookupEsolverByFullLot($lot, $id);
         if ($result['found']) {
-            if ($expiryDate && empty($result['expiry_date'])) {
-                $result['expiry_date'] = $expiryDate;
-            }
-            return $result;
+            return $this->mergeAccessExpiry($result, $expiryDate);
         }
 
         // 2. Access: find product by ID prefix (lot_match:false — product found, not the specific lot)
@@ -198,24 +238,20 @@ class ArticleLookupService
     private function lookupEsolverByFullLot(string $fullLot, string $id): array
     {
         try {
-            $row = DB::connection('articles_sqlsrv')
+            $codArts = DB::connection('articles_sqlsrv')
                 ->table('MagProgrLotto')
                 ->where('RifLottoAlfab', $fullLot)
-                ->first();
+                ->distinct()
+                ->pluck('CodArt')
+                ->filter()
+                ->values();
 
-            if ($row) {
-                $codArt      = $row->CodArt ?? $id;
-                $esolverData = $this->getEsolverArticleData($codArt);
-                return [
-                    'found'        => true,
-                    'source'       => 'sqlsrv',
-                    'article_code' => $codArt,
-                    'description'  => $esolverData['description'],
-                    'um'           => $esolverData['um'],
-                    'lot'          => $fullLot,
-                    'lot_match'    => true,
-                    'expiry_date'  => $this->getEsolverLotExpiry($codArt, $fullLot),
-                ];
+            if ($codArts->count() > 1) {
+                return $this->multipleArticlesResult($codArts, $fullLot);
+            }
+
+            if ($codArts->count() === 1) {
+                return $this->esolverLotResult($codArts->first(), $fullLot);
             }
         } catch (Throwable $e) {
             Log::error('ArticleLookup Esolver error', ['lot' => $fullLot, 'error' => $e->getMessage()]);
@@ -238,15 +274,15 @@ class ArticleLookupService
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($row) {
-                    return [
+                    return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
-                        'article_code' => $row['CodGestionale'] ?? $id,
-                        'description'  => $row['Nome comerc Ingrediente'] ?? '',
+                        'article_code' => self::utf8($row['CodGestionale'] ?? $id),
+                        'description'  => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                         'um'           => $this->resolveUm($row['UM']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
-                    ];
+                    ]);
                 }
             } elseif ($type === 'prodotto') {
                 $stmt = $pdo->prepare(
@@ -257,15 +293,15 @@ class ArticleLookupService
                 $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 if ($row) {
-                    return [
+                    return $this->withEsolverLot([
                         'found'        => true,
                         'source'       => 'access',
-                        'article_code' => $row['CodGestionale'] ?: ($row['CodiceAziendale'] ?? $id),
-                        'description'  => $row['Nome commerciale PA'] ?? '',
+                        'article_code' => self::utf8($row['CodGestionale'] ?: ($row['CodiceAziendale'] ?? $id)),
+                        'description'  => self::utf8($row['Nome commerciale PA'] ?? ''),
                         'um'           => $this->resolveUm($row['unimis']),
                         'lot'          => $fullLot,
                         'lot_match'    => false,
-                    ];
+                    ]);
                 }
             }
         } catch (Throwable $e) {
@@ -273,6 +309,96 @@ class ArticleLookupService
         }
 
         return ['found' => false];
+    }
+
+    /**
+     * OMNI lot → Esolver lot: OmniTrack records each goods-in lot in T_linkfattlotti, with the
+     * OMNI lot in [Lotto entrata], the supplier / Esolver lot in [Codice lotto fornitore] and the
+     * Esolver article in [CodArtEsolver]. When an Esolver lot is found the OMNI lot is confirmed
+     * and the unit of measure becomes the one of the Esolver article of that lot.
+     * An OMNI lot linked to several Esolver lots lists them in 'esolver_lot_choices':
+     * the operator picks the one in hand (the top-level fields hold the first one).
+     */
+    private function withEsolverLot(array $result): array
+    {
+        $result['esolver_lot']          = null;
+        $result['esolver_article_code'] = null;
+        try {
+            $stmt = $this->accessPdo()->prepare(
+                'SELECT [Codice lotto fornitore], [CodArtEsolver] FROM [T_linkfattlotti]
+                 WHERE [Lotto entrata] = ? AND ([Codice lotto fornitore] IS NOT NULL OR [CodArtEsolver] IS NOT NULL)'
+            );
+            $stmt->execute([$result['lot']]);
+
+            $clean = fn($v) => trim(mb_convert_encoding((string) $v, 'UTF-8', 'UTF-8, Windows-1252'));
+            $firstCodArt = null;
+            $lots = [];     // Esolver lot (as compared by Access) => [lot, its CodArtEsolver]
+            foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$lot, $codArt]) {
+                $lot    = $clean($lot);
+                $codArt = $clean($codArt);
+                if ($firstCodArt === null && $codArt !== '') {
+                    $firstCodArt = $codArt;
+                }
+                if ($lot === '') {
+                    continue;
+                }
+                $k = mb_strtoupper($lot);
+                if (! isset($lots[$k])) {
+                    $lots[$k] = [$lot, $codArt];
+                } elseif ($lots[$k][1] === '' && $codArt !== '') {
+                    $lots[$k][1] = $codArt;
+                }
+            }
+
+            $result['esolver_article_code'] = $firstCodArt;
+            $choices = [];
+            foreach ($lots as [$lot, $codArt]) {
+                $codArt = $codArt !== '' ? $codArt : $firstCodArt;
+                $choices[] = [
+                    'esolver_lot'          => $lot,
+                    'esolver_article_code' => $codArt,
+                    'um'                   => $this->esolverUmForLot($codArt, $lot) ?: $result['um'],
+                ];
+            }
+            if ($choices) {
+                $result = array_merge($result, $choices[0], ['lot_match' => true]);
+            }
+            if (count($choices) > 1) {
+                $result['esolver_lot_choices'] = $choices;
+            }
+        } catch (Throwable $e) {
+            Log::error('Access T_linkfattlotti lookup error', ['lot' => $result['lot'], 'error' => $e->getMessage()]);
+        }
+        return $result;
+    }
+
+    /**
+     * UM of the Esolver article of an Esolver lot: the article named by OmniTrack (CodArtEsolver),
+     * or else the only article holding that lot in Esolver. '' when unknown.
+     */
+    private function esolverUmForLot(?string $codArt, string $lot): string
+    {
+        if ($codArt !== null && $codArt !== '') {
+            $um = $this->getEsolverArticleData($codArt)['um'];
+            if ($um !== '') {
+                return $um;
+            }
+        }
+        try {
+            $codArts = DB::connection('articles_sqlsrv')
+                ->table('MagProgrLotto')
+                ->where('RifLottoAlfab', $lot)
+                ->distinct()
+                ->pluck('CodArt')
+                ->filter()
+                ->values();
+            if ($codArts->count() === 1) {
+                return $this->getEsolverArticleData((string) $codArts->first())['um'];
+            }
+        } catch (Throwable $e) {
+            Log::error('Esolver UM for lot error', ['lot' => $lot, 'error' => $e->getMessage()]);
+        }
+        return '';
     }
 
     // ── QR helpers ────────────────────────────────────────────────────────────
@@ -293,8 +419,8 @@ class ArticleLookupService
                 return [
                     'found'        => true,
                     'source'       => 'access',
-                    'article_code' => $row['CodGestionale'],
-                    'description'  => $row['Nome comerc Ingrediente'] ?? '',
+                    'article_code' => self::utf8($row['CodGestionale']),
+                    'description'  => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                     'um'           => $this->resolveUm($row['UM']),
                     'lot'          => $fullLot,
                     'lot_match'    => true,
@@ -312,8 +438,8 @@ class ArticleLookupService
                 return [
                     'found'        => true,
                     'source'       => 'access',
-                    'article_code' => $row['CodGestionale'] ?: $row['CodiceAziendale'],
-                    'description'  => $row['Nome commerciale PA'] ?? '',
+                    'article_code' => self::utf8($row['CodGestionale'] ?: $row['CodiceAziendale']),
+                    'description'  => self::utf8($row['Nome commerciale PA'] ?? ''),
                     'um'           => $this->resolveUm($row['unimis']),
                     'lot'          => $fullLot,
                     'lot_match'    => true,
@@ -326,7 +452,8 @@ class ArticleLookupService
         return ['found' => false];
     }
 
-    private function lookupEsolverLot(string $esolverLot, string $codGestionale = ''): ?string
+    /** @return array{0: ?string, 1: array} the matched CodArt (null if none or ambiguous) and every CodArt holding the lot */
+    private function lookupEsolverLot(string $esolverLot, string $codGestionale = ''): array
     {
         try {
             // 1. Exact match: lot + CodArt (fastest, unambiguous)
@@ -338,7 +465,7 @@ class ArticleLookupService
                     ->first();
 
                 if ($row) {
-                    return $row->CodArt;
+                    return [$row->CodArt, [$row->CodArt]];
                 }
             }
 
@@ -350,28 +477,28 @@ class ArticleLookupService
                 ->pluck('CodArt');
 
             if ($codArts->isEmpty()) {
-                return null;
+                return [null, []];
             }
 
             // Prefer the one that starts with CodGestionale (partial match)
             if ($codGestionale !== '') {
                 $preferred = $codArts->first(fn($c) => str_starts_with($c, $codGestionale) || str_starts_with($codGestionale, $c));
                 if ($preferred) {
-                    return $preferred;
+                    return [$preferred, $codArts->all()];
                 }
             }
 
             // Unique result is always safe
             if ($codArts->count() === 1) {
-                return $codArts->first();
+                return [$codArts->first(), $codArts->all()];
             }
 
-            // Multiple CodArt for same lot and no match with CodGestionale → ambiguous
+            // Multiple CodArt for same lot and no match with CodGestionale → the operator picks one
             Log::warning('EsolverLotLookup ambiguous', ['lot' => $esolverLot, 'cod_gestionale' => $codGestionale, 'codarts' => $codArts->all()]);
-            return null;
+            return [null, $codArts->all()];
         } catch (Throwable $e) {
             Log::error('EsolverLotLookup error', ['lot' => $esolverLot, 'cod_gestionale' => $codGestionale, 'error' => $e->getMessage()]);
-            return null;
+            return [null, []];
         }
     }
 
@@ -485,8 +612,8 @@ class ArticleLookupService
             $stmt->execute([$like, $like]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $results[] = [
-                    'code'        => $row['CodGestionale'] ?: (string) $row['IDIngrediente'],
-                    'description' => $row['Nome comerc Ingrediente'] ?? '',
+                    'code'        => self::utf8($row['CodGestionale'] ?: (string) $row['IDIngrediente']),
+                    'description' => self::utf8($row['Nome comerc Ingrediente'] ?? ''),
                     'um_label'    => $this->resolveUm($row['UM']),
                     'type'        => 'ingrediente',
                 ];
@@ -502,8 +629,8 @@ class ArticleLookupService
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $code = $row['CodGestionale'] ?: ($row['CodiceAziendale'] ?: (string) $row['IDProdottoAziendale']);
                 $results[] = [
-                    'code'        => $code,
-                    'description' => $row['Nome commerciale PA'] ?? '',
+                    'code'        => self::utf8($code),
+                    'description' => self::utf8($row['Nome commerciale PA'] ?? ''),
                     'um_label'    => $this->resolveUm($row['unimis']),
                     'type'        => 'prodotto',
                 ];
@@ -550,6 +677,16 @@ class ArticleLookupService
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->accessPdoInstance = $pdo;
         return $pdo;
+    }
+
+    /** Access (ODBC) returns text in Windows-1252: convert it, or JSON responses and MySQL reject accented letters */
+    public static function utf8(mixed $v): ?string
+    {
+        if ($v === null) {
+            return null;
+        }
+        $v = (string) $v;
+        return mb_check_encoding($v, 'UTF-8') ? $v : mb_convert_encoding($v, 'UTF-8', 'Windows-1252');
     }
 
     private function resolveUm(mixed $umId): string

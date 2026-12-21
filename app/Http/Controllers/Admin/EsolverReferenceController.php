@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\EsolverReference;
+use App\Models\Inventory;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -63,10 +64,13 @@ class EsolverReferenceController extends Controller
             }
         }
 
-        EsolverReference::truncate();
+        // Replace only the data of the inventory being viewed
+        $inventoryId = Inventory::currentId();
+        EsolverReference::query()->delete();
 
         foreach (array_chunk(array_values($aggregated), 500) as $chunk) {
             EsolverReference::insert(array_map(fn($r) => array_merge($r, [
+                'inventory_id' => $inventoryId,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]), $chunk));

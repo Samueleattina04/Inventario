@@ -16,7 +16,7 @@ class RettificaController extends Controller
         $notFound = false;
 
         if ($request->filled('id')) {
-            $record = InventoryRecord::with(['user', 'warehouse', 'area'])->find($request->id);
+            $record = InventoryRecord::with(['user', 'warehouse', 'area', 'position'])->find($request->id);
             if (! $record) {
                 $notFound = true;
             }
