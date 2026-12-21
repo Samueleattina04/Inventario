@@ -35,6 +35,7 @@ class ActivityLog extends Model
             'rettifica'    => 'Rettifica registrazione',
             'user_delete'  => 'Utente eliminato',
             'user_import'  => 'Utenti importati',
+            'quality_check' => 'Controllo lotti Qualità',
             default        => $this->action,
         };
     }

@@ -88,6 +88,9 @@
                             <option value="viewer" {{ old('role', $user?->role) === 'viewer' ? 'selected' : '' }}>
                                 Visualizzatore
                             </option>
+                            <option value="quality" {{ old('role', $user?->role) === 'quality' ? 'selected' : '' }}>
+                                Qualità
+                            </option>
                             <option value="admin" {{ old('role', $user?->role) === 'admin' ? 'selected' : '' }}>
                                 Amministratore
                             </option>

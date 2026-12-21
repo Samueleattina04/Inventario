@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin'                => \App\Http\Middleware\AdminMiddleware::class,
             'admin_or_backoffice'  => \App\Http\Middleware\AdminOrBackofficeMiddleware::class,
             'viewer'               => \App\Http\Middleware\ViewerMiddleware::class,
+            'quality'              => \App\Http\Middleware\QualityMiddleware::class,
+            'no_quality'           => \App\Http\Middleware\RedirectQualityUsers::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

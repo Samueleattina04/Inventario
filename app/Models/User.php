@@ -38,6 +38,22 @@ class User extends Authenticatable
         return $this->role === 'viewer';
     }
 
+    public function isQuality(): bool
+    {
+        return $this->role === 'quality';
+    }
+
+    /** Page a user lands on after login */
+    public function homeRoute(): string
+    {
+        return match (true) {
+            $this->isAdminOrBackoffice() => 'admin.dashboard',
+            $this->isViewer()            => 'viewer.index',
+            $this->isQuality()           => 'quality.index',
+            default                      => 'location',
+        };
+    }
+
     public function isBackoffice(): bool
     {
         return $this->role === 'backoffice';

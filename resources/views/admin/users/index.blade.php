@@ -38,7 +38,7 @@
 </div>
 
 @php
-    $roleNames = ['operator' => 'Operatori', 'backoffice' => 'Backoffice', 'viewer' => 'Visualizzatori', 'admin' => 'Admin'];
+    $roleNames = ['operator' => 'Operatori', 'backoffice' => 'Backoffice', 'viewer' => 'Visualizzatori', 'quality' => 'Qualità', 'admin' => 'Admin'];
 @endphp
 <form method="GET" action="{{ route('admin.users.index') }}" class="card border-0 shadow-sm mb-3">
     <div class="card-body py-3">
@@ -109,6 +109,8 @@
                                 <span class="badge bg-info text-dark">Backoffice</span>
                             @elseif($user->role === 'viewer')
                                 <span class="badge bg-primary">Visualizzatore</span>
+                            @elseif($user->role === 'quality')
+                                <span class="badge bg-warning text-dark">Qualità</span>
                             @else
                                 <span class="badge bg-secondary">Operatore</span>
                             @endif
@@ -181,7 +183,7 @@
                         <ul class="mb-2 mt-2 ps-3">
                             <li><strong>Nome utente</strong> e <strong>Password</strong> (obbligatorie, password di almeno 6 caratteri);</li>
                             <li><strong>Nome completo (in app)</strong>, oppure <strong>Nome</strong> e <strong>Cognome</strong>;</li>
-                            <li><strong>Ruolo</strong> (facoltativa): Operatore, Backoffice, Visualizzatore o Admin. Se manca o è vuota l'utente è <strong>Operatore</strong>.</li>
+                            <li><strong>Ruolo</strong> (facoltativa): Operatore, Backoffice, Visualizzatore, Qualità o Admin. Se manca o è vuota l'utente è <strong>Operatore</strong>.</li>
                         </ul>
                         Gli utenti già esistenti non vengono modificati. Prima di salvare vedrai l'elenco di chi verrà creato.
                         <div class="mt-2"><a href="{{ route('admin.users.import.template') }}"><i class="bi bi-download me-1"></i>Scarica il modello Excel</a></div>

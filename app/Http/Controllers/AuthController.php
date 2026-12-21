@@ -11,7 +11,7 @@ class AuthController extends Controller
     {
         if (Auth::check()) {
             $u = Auth::user();
-            return redirect($u->isAdminOrBackoffice() ? route('admin.dashboard') : ($u->isViewer() ? route('viewer.index') : route('location')));
+            return redirect()->route($u->homeRoute());
         }
         return view('auth.login');
     }
@@ -33,7 +33,7 @@ class AuthController extends Controller
 
             $request->session()->regenerate();
 
-            return redirect($user->isAdminOrBackoffice() ? route('admin.dashboard') : ($user->isViewer() ? route('viewer.index') : route('location')));
+            return redirect()->route($user->homeRoute());
         }
 
         return back()->withErrors([

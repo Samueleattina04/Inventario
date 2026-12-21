@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ScanController;
 use App\Http\Controllers\ViewerController;
+use App\Http\Controllers\QualityController;
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\UserController;
@@ -26,12 +27,18 @@ Route::middleware(['auth', 'viewer'])->prefix('viewer')->name('viewer.')->group(
     Route::get('/', [ViewerController::class, 'index'])->name('index');
 });
 
+// Quality section: role "Qualità" and admins
+Route::middleware(['auth', 'quality'])->prefix('qualita')->name('quality.')->group(function () {
+    Route::get('/',          [QualityController::class, 'index'])->name('index');
+    Route::post('/controllo', [QualityController::class, 'check'])->name('check');
+});
+
 // Choose which inventory the admin / viewer pages show (role checked in the controller)
 Route::post('/inventari/{inventory}/visualizza', [InventorySessionController::class, 'view'])
     ->middleware('auth')->name('inventories.view');
 
-// Operator routes
-Route::middleware('auth')->group(function () {
+// Operator routes (not for "Qualità" users, sent to their section)
+Route::middleware(['auth', 'no_quality'])->group(function () {
     Route::get('/location',  [ScanController::class, 'location'])->name('location');
     Route::post('/location', [ScanController::class, 'selectLocation']);
     Route::get('/scan',      [ScanController::class, 'scanner'])->name('scan');

@@ -27,12 +27,15 @@ class UserImportService
         'backoffice'     => 'backoffice',
         'visualizzatore' => 'viewer',
         'viewer'         => 'viewer',
+        'qualità'        => 'quality',
+        'qualita'        => 'quality',
+        'quality'        => 'quality',
         'admin'          => 'admin',
         'amministratore' => 'admin',
     ];
 
     public const ROLE_LABELS = [
-        'operator' => 'Operatore', 'backoffice' => 'Backoffice', 'viewer' => 'Visualizzatore', 'admin' => 'Admin',
+        'operator' => 'Operatore', 'backoffice' => 'Backoffice', 'viewer' => 'Visualizzatore', 'quality' => 'Qualità', 'admin' => 'Admin',
     ];
 
     /** Header aliases (lowercase) => field */
@@ -152,7 +155,7 @@ class UserImportService
             } elseif (mb_strlen($password) < 6) {
                 $problem = $password === '' ? 'Password mancante' : 'Password troppo corta (minimo 6 caratteri)';
             } elseif ($role === null) {
-                $problem = "Ruolo \"{$roleText}\" non valido (Operatore, Backoffice, Visualizzatore, Admin)";
+                $problem = "Ruolo \"{$roleText}\" non valido (Operatore, Backoffice, Visualizzatore, Qualità, Admin)";
             } else {
                 $status = 'new';
             }

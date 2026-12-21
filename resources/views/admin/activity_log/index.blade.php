@@ -90,6 +90,8 @@
                             <span class="badge bg-warning text-dark">Backoffice</span>
                         @elseif($role === 'operator')
                             <span class="badge bg-secondary">Operatore</span>
+                        @elseif($role === 'quality')
+                            <span class="badge bg-info text-dark">Qualità</span>
                         @else
                             <span class="badge bg-light text-dark">{{ $role }}</span>
                         @endif

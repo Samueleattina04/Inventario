@@ -75,6 +75,14 @@
         </div>
         <div class="sidebar-section">Navigazione</div>
         <ul class="nav flex-column mt-1">
+            @if(auth()->user()->isQuality())
+            {{-- "Qualità" users only have the quality section --}}
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('quality.*') ? 'active' : '' }}" href="{{ route('quality.index') }}">
+                    <i class="bi bi-clipboard2-check me-2"></i>Controllo lotti Qualità
+                </a>
+            </li>
+            @else
             <li class="nav-item">
                 <a class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}"
                    href="{{ route('admin.dashboard') }}">
@@ -127,6 +135,13 @@
             </li>
             @if(auth()->user()->isAdmin())
             <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('quality.*') ? 'active' : '' }}" href="{{ route('quality.index') }}">
+                    <i class="bi bi-clipboard2-check me-2"></i>Controllo lotti Qualità
+                </a>
+            </li>
+            @endif
+            @if(auth()->user()->isAdmin())
+            <li class="nav-item">
                 <a class="nav-link {{ request()->routeIs('admin.activity_log.*') ? 'active' : '' }}"
                    href="{{ route('admin.activity_log.index') }}">
                     <i class="bi bi-clock-history me-2"></i>Log Attività
@@ -138,6 +153,7 @@
                     <i class="bi bi-wifi-off me-2"></i>Modalità offline
                 </a>
             </li>
+            @endif
             @endif
         </ul>
         <div class="sidebar-section mt-3">Account</div>
@@ -173,17 +189,21 @@
             </button>
             <nav aria-label="breadcrumb" class="mb-0">
                 <ol class="breadcrumb mb-0">
-                    <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Admin</a></li>
+                    <li class="breadcrumb-item"><a href="{{ route(auth()->user()->homeRoute()) }}">{{ auth()->user()->isQuality() ? 'Qualità' : 'Admin' }}</a></li>
                     @yield('breadcrumb')
                 </ol>
             </nav>
+            @unless(request()->routeIs('quality.*'))
             <div class="ms-auto">
                 @include('partials.inventory-switcher')
             </div>
+            @endunless
         </div>
 
         <div class="p-3 p-md-4">
-            @include('partials.inventory-banner')
+            @unless(request()->routeIs('quality.*'))
+                @include('partials.inventory-banner')
+            @endunless
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
