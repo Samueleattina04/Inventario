@@ -6,11 +6,17 @@ use App\Models\InventoryRecord;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithProperties;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyles
+class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyles, WithProperties
 {
+    public function properties(): array
+    {
+        return ['creator' => 'Samuele Attinà', 'company' => 'Inventario — creata e sviluppata da Samuele Attinà'];
+    }
+
     public function __construct(private array $filters = []) {}
 
     public function query()

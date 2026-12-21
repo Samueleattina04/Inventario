@@ -37,6 +37,7 @@ class WarehouseImportService
     public function buildSpreadsheet(): Spreadsheet
     {
         $spreadsheet = new Spreadsheet();
+        $spreadsheet->getProperties()->setCreator('Samuele Attinà')->setCompany('Inventario — creata e sviluppata da Samuele Attinà');
         $sheet       = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Magazzini aree postazioni');
         $sheet->fromArray(self::HEADERS, null, 'A1');

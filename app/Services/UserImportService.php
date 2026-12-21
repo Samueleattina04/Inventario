@@ -51,6 +51,7 @@ class UserImportService
     public function template(): Spreadsheet
     {
         $spreadsheet = new Spreadsheet();
+        $spreadsheet->getProperties()->setCreator('Samuele Attinà')->setCompany('Inventario — creata e sviluppata da Samuele Attinà');
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Utenti');
         $sheet->fromArray(self::TEMPLATE_HEADERS, null, 'A1');

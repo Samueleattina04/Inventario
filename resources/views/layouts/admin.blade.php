@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="author" content="Samuele Attinà">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Admin') — Inventario</title>
@@ -155,6 +156,9 @@
                 </form>
             </li>
         </ul>
+        <div class="px-3 pb-3 text-white-50 text-center" style="font-size:.72rem;">
+            Creata e sviluppata da<br><strong class="text-white">Samuele Attinà</strong>
+        </div>
     </nav>
 
     <!-- Sidebar backdrop (mobile) -->
@@ -195,6 +199,7 @@
 
             @yield('content')
         </div>
+        @include('partials.credits')
     </div>
 </div>
 

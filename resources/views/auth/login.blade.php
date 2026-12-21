@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="author" content="Samuele Attinà">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Login — Inventario Magazzino</title>
     <link rel="stylesheet" href="/css/bootstrap.min.css">
@@ -108,6 +109,7 @@
             </form>
         </div>
     </div>
+    @include('partials.credits', ['class' => 'text-white-50 mt-3'])
 </div>
 <script src="/js/bootstrap.bundle.min.js"></script>
 </body>

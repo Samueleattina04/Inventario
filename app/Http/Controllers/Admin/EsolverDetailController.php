@@ -598,6 +598,8 @@ class EsolverDetailController extends Controller
         $rows = $this->filterRows($this->buildRows($magFilter, $warehouseCodeMap, $magMap), $request, $filter);
 
         $spreadsheet = new Spreadsheet();
+
+        $spreadsheet->getProperties()->setCreator('Samuele Attinà')->setCompany('Inventario — creata e sviluppata da Samuele Attinà');
         $sheet       = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Confronto Rettifica');
 

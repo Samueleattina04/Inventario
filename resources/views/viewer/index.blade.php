@@ -2,6 +2,7 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="author" content="Samuele Attinà">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventario — Consultazione</title>
     <link rel="stylesheet" href="/css/bootstrap.min.css">
@@ -184,6 +185,7 @@
 
 </div>
 
+@include('partials.credits')
 <script src="/js/bootstrap.bundle.min.js"></script>
 <script>
     const collapse = document.getElementById('detailsCollapse');
