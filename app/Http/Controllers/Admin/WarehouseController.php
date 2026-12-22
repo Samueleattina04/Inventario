@@ -26,7 +26,7 @@ class WarehouseController extends Controller
 
         $warehouses = Warehouse::with([
                 'areas' => fn($q) => $q->orderBy('name'),
-                'areas.positions' => fn($q) => $q->orderBy('name'),
+                'areas.positions' => fn($q) => $q->orderByRaw('LENGTH(name)')->orderBy('name'),
             ])
             ->orderBy('name')
             ->get();
@@ -231,6 +231,7 @@ class WarehouseController extends Controller
         $area->positions()->create([
             'name'   => trim($request->name),
             'code'   => $code,
+            'sides'  => Position::normalizeSides($request->input('sides', [])),
             'active' => $request->boolean('active', true),
         ]);
 
@@ -255,6 +256,7 @@ class WarehouseController extends Controller
         $position->update([
             'name'   => trim($request->name),
             'code'   => $code,
+            'sides'  => Position::normalizeSides($request->input('sides', [])),
             'active' => $request->boolean('active'),
         ]);
 

@@ -76,6 +76,8 @@ class InventoryController extends Controller
     {
         $record->load(['user', 'warehouse', 'area', 'position']);
         $warehouses = Warehouse::orderBy('name')->get()->load(['activeAreas' => fn($q) => $q->orderBy('name'), 'activeAreas.activePositions' => fn($q) => $q->orderBy('name')]);
+        $warehouses->each(fn($w) => $w->activeAreas->each(fn($a) => $a->setRelation('activePositions',
+            $a->activePositions->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values())));
         return view('admin.inventory.edit', compact('record', 'warehouses'));
     }
 
@@ -89,6 +91,7 @@ class InventoryController extends Controller
             'warehouse_id' => 'required|exists:warehouses,id',
             'area_id'      => 'nullable|exists:areas,id',
             'position_id'  => 'nullable|exists:positions,id',
+            'side'         => 'nullable|string|max:10',
             'article_code' => 'required|string|max:255',
             'description'  => 'nullable|string|max:500',
             'um'           => 'nullable|string|max:50',
@@ -119,8 +122,18 @@ class InventoryController extends Controller
         if (! $request->filled('area_id')) {
             $request->merge(['position_id' => null]);
         }
+        // Side only for positions that have sides; a side the record already had is kept even if removed later
+        $position = $request->filled('position_id') ? \App\Models\Position::find($request->position_id) : null;
+        $side = strtoupper(trim((string) $request->input('side'))) ?: null;
+        if (! $position) {
+            $side = null;
+        } elseif ($side && ! in_array($side, $position->sideList(), true)
+            && ! ($side === $record->side && (int) $position->id === (int) $record->position_id)) {
+            return back()->withErrors(['side' => "Lato {$side} non previsto per la postazione {$position->name}."])->withInput();
+        }
+        $request->merge(['side' => $side]);
 
-        $fields = ['warehouse_id', 'area_id', 'position_id', 'article_code', 'description', 'um',
+        $fields = ['warehouse_id', 'area_id', 'position_id', 'side', 'article_code', 'description', 'um',
                    'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'quantity', 'sample_count', 'sample_weight',
                    'total_weight', 'tare', 'notes'];
 

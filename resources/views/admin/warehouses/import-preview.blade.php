@@ -9,7 +9,7 @@
         'update_position'  => ['Modifica postazione','bg-info bg-opacity-50 text-dark'],
     ];
     $labels = [
-        'name' => 'Nome', 'mag_code' => 'Codice Esolver', 'active' => 'Attivo',
+        'name' => 'Nome', 'mag_code' => 'Codice Esolver', 'active' => 'Attivo', 'sides' => 'Lati',
     ];
     $fmt = fn($v) => is_bool($v) ? ($v ? 'Sì' : 'No') : (($v === null || $v === '') ? '—' : $v);
 

@@ -387,6 +387,11 @@
                     <select id="mPosition" class="form-select form-select-lg"></select>
                     <div class="text-danger small mt-1 d-none" id="mPositionAlert">Seleziona una postazione.</div>
                 </div>
+                <div class="mb-3 d-none" id="mSideSection">
+                    <label class="form-label fw-semibold" for="mSide">Lato</label>
+                    <select id="mSide" class="form-select form-select-lg"></select>
+                    <div class="text-danger small mt-1 d-none" id="mSideAlert">Seleziona il lato.</div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary w-100 btn-scan-action" id="mConfirm">
@@ -471,7 +476,7 @@ async function pushLocation() {
     if (!location_.pending || pushingLocation || !OfflineStore.isOnline()) return;
     pushingLocation = true;
     const body = new URLSearchParams({ _token: OfflineStore.csrf(), warehouse_id: location_.warehouse_id,
-        area_id: location_.area_id || '', position_id: location_.position_id || '' });
+        area_id: location_.area_id || '', position_id: location_.position_id || '', side: location_.side || '' });
     try {
         const resp = await OfflineStore.request(URLS.location, { method: 'POST', body,
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'text/html' } });
@@ -491,6 +496,8 @@ const mArea = document.getElementById('mArea');
 const mPosition = document.getElementById('mPosition');
 const mAreaFilter = document.getElementById('mAreaFilter');
 const mPositionFilter = document.getElementById('mPositionFilter');
+const mSide = document.getElementById('mSide');
+const SIDE_LABELS = @json(\App\Models\Position::SIDES);
 
 function fillSelect(select, items, placeholder, filterText, keep) {
     const words = (filterText || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -513,18 +520,35 @@ function fillSelect(select, items, placeholder, filterText, keep) {
 function mAreas() { const w = findWarehouse(mWarehouse.value); return w ? w.areas : []; }
 function mCurrentArea() { return mAreas().find(a => String(a.id) === mArea.value) || null; }
 
-function mUpdatePositions(keep) {
+function mCurrentPosition() {
+    const a = mCurrentArea();
+    return a ? (a.positions.find(x => String(x.id) === mPosition.value) || null) : null;
+}
+// Only positions with sides (left / centre / right) show the "Lato" menu
+function mUpdateSides(keep) {
+    document.getElementById('mSideAlert').classList.add('d-none');
+    const p = mCurrentPosition();
+    const sides = p && p.sides ? p.sides : [];
+    const current = keep || mSide.value;
+    document.getElementById('mSideSection').classList.toggle('d-none', !sides.length);
+    mSide.innerHTML = '<option value="">— Seleziona lato —</option>'
+        + sides.map(s => `<option value="${s}">${s} — ${esc(SIDE_LABELS[s] || s)}</option>`).join('');
+    if (sides.includes(current)) mSide.value = current;
+    if (sides.length === 1) mSide.value = sides[0];
+}
+function mUpdatePositions(keep, keepSide) {
     document.getElementById('mPositionAlert').classList.add('d-none');
     const a = mCurrentArea();
     const list = a ? a.positions : [];
     const section = document.getElementById('mPositionSection');
-    if (!list.length) { section.classList.add('d-none'); mPosition.innerHTML = ''; mPositionFilter.value = ''; return; }
+    if (!list.length) { section.classList.add('d-none'); mPosition.innerHTML = ''; mPositionFilter.value = ''; mUpdateSides(); return; }
     section.classList.remove('d-none');
     mPositionFilter.classList.toggle('d-none', list.length < FILTER_FROM);
     fillSelect(mPosition, list, '— Seleziona postazione —', mPositionFilter.value, keep || mPosition.value);
     if (list.length === 1) mPosition.value = list[0].id;
+    mUpdateSides(keepSide);
 }
-function mUpdateAreas(keepArea, keepPosition) {
+function mUpdateAreas(keepArea, keepPosition, keepSide) {
     document.getElementById('mAreaAlert').classList.add('d-none');
     mAreaFilter.value = ''; mPositionFilter.value = '';
     const areas = mAreas();
@@ -538,14 +562,14 @@ function mUpdateAreas(keepArea, keepPosition) {
         fillSelect(mArea, areas, '— Seleziona area —', '', keepArea);
     }
     mPosition.innerHTML = '';
-    mUpdatePositions(keepPosition);
+    mUpdatePositions(keepPosition, keepSide);
 }
 
 function openLocation() {
     mWarehouse.innerHTML = '<option value="">— Seleziona magazzino —</option>' +
         TREE.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
     mWarehouse.value = location_.warehouse_id || '';
-    mUpdateAreas(location_.area_id, location_.position_id);
+    mUpdateAreas(location_.area_id, location_.position_id, location_.side);
     bootstrap.Modal.getOrCreateInstance(document.getElementById('locationModal')).show();
 }
 
@@ -560,7 +584,10 @@ mAreaFilter.addEventListener('input', function () {
 mPositionFilter.addEventListener('input', function () {
     const a = mCurrentArea();
     fillSelect(mPosition, a ? a.positions : [], '— Seleziona postazione —', this.value, mPosition.value);
+    mUpdateSides();
 });
+mPosition.addEventListener('change', () => mUpdateSides());
+mSide.addEventListener('change', () => document.getElementById('mSideAlert').classList.add('d-none'));
 document.getElementById('changeLocationBtn').addEventListener('click', openLocation);
 
 document.getElementById('mConfirm').addEventListener('click', () => {
@@ -570,11 +597,13 @@ document.getElementById('mConfirm').addEventListener('click', () => {
     if (w.areas.length && !a) { document.getElementById('mAreaAlert').classList.remove('d-none'); mArea.focus(); return; }
     const p = a ? a.positions.find(x => String(x.id) === mPosition.value) : null;
     if (a && a.positions.length && !p) { document.getElementById('mPositionAlert').classList.remove('d-none'); mPosition.focus(); return; }
+    const side = p && p.sides && p.sides.length ? mSide.value : '';
+    if (p && p.sides && p.sides.length && !p.sides.includes(side)) { document.getElementById('mSideAlert').classList.remove('d-none'); mSide.focus(); return; }
 
     location_ = {
         warehouse_id: w.id, warehouse_name: w.name,
-        area_id: a ? a.id : null, position_id: p ? p.id : null,
-        area_label: a ? a.name + (p ? ' › ' + p.name : '') : '',
+        area_id: a ? a.id : null, position_id: p ? p.id : null, side: side || null,
+        area_label: a ? a.name + (p ? ' › ' + p.name + (side ? ' › ' + side : '') : '') : '',
         pending: true,
     };
     localStorage.setItem(LOCATION_KEY, JSON.stringify(location_));
@@ -1124,6 +1153,7 @@ document.getElementById('saveForm').addEventListener('submit', async e => {
         warehouse_id: location_.warehouse_id,
         area_id:      location_.area_id,
         position_id:  location_.position_id,
+        side:         location_.position_id ? (location_.side || null) : null,
         location_label: `${location_.warehouse_name} / ${location_.area_label}`,
         offline:      current.offline || !OfflineStore.isOnline(),
         offline_lookup: current.offline,

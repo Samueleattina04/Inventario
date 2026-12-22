@@ -37,7 +37,7 @@
                             @foreach($warehouses as $warehouse)
                                 <option
                                     value="{{ $warehouse->id }}"
-                                    data-areas="{{ json_encode($warehouse->activeAreas->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code, 'positions' => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values()])->values()) }}"
+                                    data-areas="{{ json_encode($warehouse->activeAreas->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code, 'positions' => $a->activePositions->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values()])->values()) }}"
                                     {{ old('warehouse_id', $errors->has('position_id') ? session('warehouse_id') : '') == $warehouse->id ? 'selected' : '' }}
                                 >
                                     {{ $warehouse->name }} ({{ $warehouse->code }})
@@ -88,6 +88,19 @@
                         </div>
                     </div>
 
+                    <div class="mb-4 d-none" id="sideSection">
+                        <label for="side" class="form-label fw-semibold fs-5">
+                            <i class="bi bi-signpost-split me-1"></i>Lato
+                        </label>
+                        <select id="side" name="side" class="form-select form-select-lg @error('side') is-invalid @enderror"></select>
+                        @error('side')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
+                        <div id="sideAlert" class="alert alert-warning mt-2 d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Seleziona il lato.
+                        </div>
+                    </div>
+
                     <div class="d-grid">
                         <button type="submit" class="btn btn-success btn-lg" id="submitBtn" disabled>
                             <i class="bi bi-play-fill me-2"></i>Inizia Inventario
@@ -130,7 +143,12 @@ const FILTER_FROM     = 12; // show the search box for lists at least this long
 let areas = [];               // areas of the chosen warehouse
 let warehouseHasAreas = false;
 let oldAreaId     = '{{ old('area_id', $errors->has('position_id') ? session('area_id') : '') }}';
-let oldPositionId = '{{ old('position_id') }}';
+let oldPositionId = '{{ old('position_id', $errors->has('side') ? session('position_id') : '') }}';
+let oldSide       = '{{ old('side') }}';
+const sideSelect  = document.getElementById('side');
+const sideSection = document.getElementById('sideSection');
+const sideAlert   = document.getElementById('sideAlert');
+const SIDE_LABELS = @json(\App\Models\Position::SIDES);
 
 function currentArea() {
     return areas.find(a => String(a.id) === areaSelect.value) || null;
@@ -139,8 +157,30 @@ function areaNeedsPosition() {
     const a = currentArea();
     return !!(a && a.positions && a.positions.length);
 }
+function currentPosition() {
+    const a = currentArea();
+    return a && a.positions ? (a.positions.find(p => String(p.id) === positionSelect.value) || null) : null;
+}
+function positionNeedsSide() {
+    const p = currentPosition();
+    return !!(p && p.sides && p.sides.length);
+}
 function refreshSubmit() {
-    submitBtn.disabled = (warehouseHasAreas && !areaSelect.value) || (areaNeedsPosition() && !positionSelect.value);
+    submitBtn.disabled = (warehouseHasAreas && !areaSelect.value) || (areaNeedsPosition() && !positionSelect.value)
+        || (positionNeedsSide() && !sideSelect.value);
+}
+// Only positions with sides (left / centre / right) show the "Lato" menu
+function updateSides() {
+    sideAlert.classList.add('d-none');
+    const p = currentPosition();
+    const sides = p && p.sides ? p.sides : [];
+    const keep = sideSelect.value || oldSide;
+    oldSide = '';
+    sideSection.classList.toggle('d-none', !sides.length);
+    sideSelect.innerHTML = '<option value="">— Seleziona lato —</option>'
+        + sides.map(s => `<option value="${s}">${s} — ${SIDE_LABELS[s] || s}</option>`).join('');
+    if (sides.includes(keep)) sideSelect.value = keep;
+    if (sides.length === 1) sideSelect.value = sides[0];
 }
 
 // Fill a select with items whose name matches the filter text; keeps the current value when still listed
@@ -171,6 +211,7 @@ function updatePositions() {
         positionSection.classList.add('d-none');
         positionSelect.innerHTML = '';
         positionFilter.value = '';
+        updateSides();
         refreshSubmit();
         return;
     }
@@ -179,6 +220,7 @@ function updatePositions() {
     fillSelect(positionSelect, list, '— Seleziona postazione —', positionFilter.value, positionSelect.value || oldPositionId);
     if (list.length === 1) positionSelect.value = list[0].id;
     oldPositionId = '';
+    updateSides();
     refreshSubmit();
 }
 
@@ -228,6 +270,11 @@ areaSelect.addEventListener('change', function () {
 });
 positionSelect.addEventListener('change', function () {
     positionAlert.classList.add('d-none');
+    updateSides();
+    refreshSubmit();
+});
+sideSelect.addEventListener('change', function () {
+    sideAlert.classList.add('d-none');
     refreshSubmit();
 });
 areaFilter.addEventListener('input', function () {
@@ -239,6 +286,7 @@ areaFilter.addEventListener('input', function () {
 positionFilter.addEventListener('input', function () {
     const a = currentArea();
     fillSelect(positionSelect, a ? a.positions : [], '— Seleziona postazione —', this.value, positionSelect.value);
+    updateSides();
     refreshSubmit();
 });
 // Enter in a search box must not submit the form
@@ -255,6 +303,12 @@ document.getElementById('locationForm').addEventListener('submit', function (e) 
         e.preventDefault();
         positionAlert.classList.remove('d-none');
         positionSelect.focus();
+        return;
+    }
+    if (positionNeedsSide() && !sideSelect.value) {
+        e.preventDefault();
+        sideAlert.classList.remove('d-none');
+        sideSelect.focus();
     }
 });
 

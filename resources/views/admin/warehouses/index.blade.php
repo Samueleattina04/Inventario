@@ -101,12 +101,16 @@
                         <div class="small fw-semibold mb-2"><i class="bi bi-grid-3x3-gap me-1"></i>Postazioni di {{ $area->name }}</div>
                         @if($area->positions->count())
                         <table class="table table-sm table-bordered bg-white mb-2">
-                            <thead><tr><th>Postazione</th><th style="width:110px">Codice</th><th style="width:90px">Stato</th><th class="text-end" style="width:100px"></th></tr></thead>
+                            <thead><tr><th>Postazione</th><th style="width:110px">Codice</th><th style="width:130px">Lati</th><th style="width:90px">Stato</th><th class="text-end" style="width:100px"></th></tr></thead>
                             <tbody>
                             @foreach($area->positions as $position)
                                 <tr>
                                     <td>{{ $position->name }}</td>
                                     <td><code>{{ $position->code }}</code></td>
+                                    <td>
+                                        @foreach($position->sideList() as $s)<span class="badge bg-info text-dark me-1">{{ $s }}</span>@endforeach
+                                        @if(! $position->sides)<span class="text-muted small">—</span>@endif
+                                    </td>
                                     <td>
                                         @if($position->active)
                                             <span class="badge bg-success">Attiva</span>
@@ -117,7 +121,7 @@
                                     <td class="text-end text-nowrap">
                                         <button type="button" class="btn btn-sm btn-outline-primary py-0 btn-edit-position"
                                                 data-name="{{ $position->name }}" data-code="{{ $position->code }}"
-                                                data-active="{{ $position->active ? '1' : '0' }}"
+                                                data-active="{{ $position->active ? '1' : '0' }}" data-sides="{{ $position->sides }}"
                                                 data-update-url="{{ route('admin.warehouses.positions.update', [$warehouse, $area, $position]) }}">
                                             <i class="bi bi-pencil"></i>
                                         </button>
@@ -136,8 +140,14 @@
                         @endif
                         <form method="POST" action="{{ route('admin.warehouses.positions.store', [$warehouse, $area]) }}" class="row g-2 align-items-center">
                             @csrf
-                            <div class="col-sm-6"><input type="text" name="name" class="form-control form-control-sm" placeholder="Nuova postazione (es. Scaffale A1)" required></div>
-                            <div class="col-sm-3"><input type="text" name="code" class="form-control form-control-sm" placeholder="Codice (facoltativo)" style="text-transform:uppercase"></div>
+                            <div class="col-sm-4"><input type="text" name="name" class="form-control form-control-sm" placeholder="Nuova postazione (es. Scaffale A1)" required></div>
+                            <div class="col-sm-2"><input type="text" name="code" class="form-control form-control-sm" placeholder="Codice (facoltativo)" style="text-transform:uppercase"></div>
+                            <div class="col-sm-3 small text-nowrap" title="Se spunti dei lati, l'operatore dovrà scegliere anche il lato">
+                                Lati:
+                                @foreach(\App\Models\Position::SIDES as $s => $label)
+                                    <label class="ms-1"><input type="checkbox" name="sides[]" value="{{ $s }}" class="form-check-input"> {{ $s }}</label>
+                                @endforeach
+                            </div>
                             <input type="hidden" name="active" value="1">
                             <div class="col-sm-3 d-grid"><button type="submit" class="btn btn-sm btn-success"><i class="bi bi-plus me-1"></i>Aggiungi</button></div>
                         </form>
@@ -186,6 +196,7 @@
                                 Se il codice di un'area o di una postazione è vuoto, vengono riconosciute dal <strong>nome</strong>; se non esistono, il codice viene assegnato in automatico.</li>
                             <li>Le colonne <strong>Postazione</strong> (scaffale, fila…) sono facoltative: una riga per postazione, con magazzino e area ripetuti.</li>
                             <li>Le colonne Sì/No accettano <code>SI</code> o <code>NO</code>. Una cella vuota lascia il valore attuale.</li>
+                            <li>La colonna <strong>Lati postazione</strong> (facoltativa) indica i lati tra cui l'operatore sceglie, es. <code>SX,CN,DX</code>; <code>NO</code> li toglie.</li>
                             <li>Quello che non c'è nel file <strong>non viene eliminato</strong>.</li>
                         </ul>
                         Prima di salvare vedrai l'elenco delle modifiche e potrai escluderne alcune.
@@ -255,6 +266,18 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
                         <input type="text" name="code" id="edit-position-code" class="form-control" required style="text-transform:uppercase">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Lati</label>
+                        <div>
+                            @foreach(\App\Models\Position::SIDES as $s => $label)
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input edit-position-side" type="checkbox" name="sides[]" value="{{ $s }}" id="edit-position-side-{{ $s }}">
+                                    <label class="form-check-label" for="edit-position-side-{{ $s }}">{{ $s }} — {{ $label }}</label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="form-text">Se spunti dei lati, l'operatore dovrà scegliere anche il lato. Nessuna spunta: niente menu "Lato".</div>
                     </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="edit-position-active">
@@ -334,6 +357,8 @@ document.querySelectorAll('.btn-edit-position').forEach(function(btn) {
         document.getElementById('edit-position-name').value = this.dataset.name;
         document.getElementById('edit-position-code').value = this.dataset.code;
         document.getElementById('edit-position-active').checked = this.dataset.active === '1';
+        const sides = (this.dataset.sides || '').split(',');
+        document.querySelectorAll('.edit-position-side').forEach(cb => cb.checked = sides.includes(cb.value));
         new bootstrap.Modal(document.getElementById('modal-edit-position')).show();
     });
 });

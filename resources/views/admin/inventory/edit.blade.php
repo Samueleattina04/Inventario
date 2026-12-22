@@ -132,6 +132,13 @@
                         </select>
                         @error('position_id') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
+                    <div class="mb-3" id="edit-side-wrap" style="display:none">
+                        <label class="form-label fw-semibold">Lato</label>
+                        <select name="side" id="edit-side" class="form-select @error('side') is-invalid @enderror">
+                            <option value="">— Nessun lato —</option>
+                        </select>
+                        @error('side') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                    </div>
                 </div>
             </div>
 
@@ -278,8 +285,12 @@ updateAreas();
 
 // Area → position dropdown (shown only for areas with positions)
 const areaPositions = @json($warehouses->flatMap(fn($wh) => $wh->activeAreas)->mapWithKeys(fn($a) => [
-    $a->id => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name])->values()
+    $a->id => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values()
 ]));
+const SIDE_LABELS = @json(\App\Models\Position::SIDES);
+const sideSelect  = document.getElementById('edit-side');
+const sideWrap    = document.getElementById('edit-side-wrap');
+let currentSide   = @json(old('side', $record->side));
 const positionSelect    = document.getElementById('edit-position');
 const positionWrap      = document.getElementById('edit-position-wrap');
 const currentPosition   = @json($record->position ? ['id' => $record->position->id, 'name' => $record->position->name, 'area' => $record->position->area_id] : null);
@@ -290,7 +301,7 @@ function updatePositions() {
     const list   = (areaPositions[areaId] || []).slice();
     // Keep showing the record's position even if it was deactivated later
     if (currentPosition && currentPosition.area === areaId && !list.some(p => p.id === currentPosition.id)) {
-        list.unshift({ id: currentPosition.id, name: currentPosition.name + ' (non attiva)' });
+        list.unshift({ id: currentPosition.id, name: currentPosition.name + ' (non attiva)', sides: @json($record->position?->sideList() ?? []) });
     }
     positionSelect.innerHTML = '<option value="">— Nessuna postazione —</option>';
     list.forEach(p => {
@@ -301,9 +312,24 @@ function updatePositions() {
         positionSelect.appendChild(opt);
     });
     positionWrap.style.display = list.length ? '' : 'none';
+    updateSides();
+}
+// Side menu only for positions with sides (the record's side stays listed even if removed from the position)
+function updateSides() {
+    const areaId = parseInt(areaSelect.value);
+    const p = (areaPositions[areaId] || []).find(x => String(x.id) === positionSelect.value)
+        || (currentPosition && String(currentPosition.id) === positionSelect.value ? { sides: @json($record->position?->sideList() ?? []) } : null);
+    const sides = (p && p.sides ? p.sides : []).slice();
+    if (currentSide && String(positionSelect.value) === String(@json($record->position_id)) && !sides.includes(currentSide)) sides.push(currentSide);
+    sideSelect.innerHTML = '<option value="">— Nessun lato —</option>'
+        + sides.map(s => `<option value="${s}">${s} — ${SIDE_LABELS[s] || s}</option>`).join('');
+    if (sides.includes(currentSide)) sideSelect.value = currentSide;
+    sideWrap.style.display = sides.length ? '' : 'none';
 }
 areaSelect.addEventListener('change', function () { currentPositionId = null; updatePositions(); });
 warehouseSelect.addEventListener('change', function () { currentPositionId = null; updatePositions(); });
+positionSelect.addEventListener('change', function () { currentSide = sideSelect.value || currentSide; updateSides(); });
+sideSelect.addEventListener('change', function () { currentSide = sideSelect.value; });
 updatePositions();
 
 const PIECE_UMS = @json(array_map('strtoupper', config('inventory.piece_ums', [])));

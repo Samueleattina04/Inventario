@@ -117,7 +117,7 @@ class OfflineController extends Controller
             $item['sample_count'] = (int) str_replace(['.', ',', ' '], '', (string) $item['sample_count']);
         }
         foreach (['description', 'um', 'lot', 'esolver_lot', 'esolver_article_code', 'expiry_date', 'db_source',
-                  'sample_count', 'sample_weight', 'total_weight', 'tare', 'notes', 'area_id', 'position_id'] as $k) {
+                  'sample_count', 'sample_weight', 'total_weight', 'tare', 'notes', 'area_id', 'position_id', 'side'] as $k) {
             if (($item[$k] ?? null) === '') {
                 $item[$k] = null;
             }
@@ -127,6 +127,7 @@ class OfflineController extends Controller
             'warehouse_id' => 'required|integer',
             'area_id'      => 'nullable|integer',
             'position_id'  => 'nullable|integer',
+            'side'         => 'nullable|string|max:10',
             'scanned_at'   => 'nullable|date',
             'article_code' => 'required|string|max:255',
             'description'  => 'nullable|string|max:500',
@@ -158,6 +159,12 @@ class OfflineController extends Controller
         $position  = $item['position_id'] && $area ? Position::where('id', $item['position_id'])->where('area_id', $area->id)->first() : null;
         if (! $warehouse || ($item['area_id'] && ! $area) || ($item['position_id'] && ! $position)) {
             return ['status' => 'error', 'message' => 'Magazzino, area o postazione non più esistenti.'];
+        }
+        // Side of the position (SX / CN / DX) as chosen on the phone. A record is never refused for it:
+        // the sides may have changed after the phone loaded the page.
+        $side = $position && ! empty($item['side']) ? strtoupper((string) $item['side']) : null;
+        if ($side !== null && ! array_key_exists($side, Position::SIDES)) {
+            $side = null;
         }
 
         $fields = collect($item)->only([
@@ -214,6 +221,7 @@ class OfflineController extends Controller
             'warehouse_id'  => $warehouse->id,
             'area_id'       => $area?->id,
             'position_id'   => $position?->id,
+            'side'          => $side,
             'client_uuid'   => $item['uuid'],
             'saved_offline' => ! empty($item['offline']),
         ]);
