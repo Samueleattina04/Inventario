@@ -24,12 +24,28 @@
     <div class="alert alert-danger py-2">{{ $message }}</div>
 @enderror
 
+@if($warehouses->count() > 1)
+<div class="d-flex justify-content-end gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-link text-decoration-none" id="wh-expand-all"><i class="bi bi-arrows-expand me-1"></i>Espandi tutti</button>
+    <button type="button" class="btn btn-sm btn-link text-decoration-none" id="wh-collapse-all"><i class="bi bi-arrows-collapse me-1"></i>Chiudi tutti</button>
+</div>
+@endif
+
 @forelse($warehouses as $warehouse)
-<div class="card border-0 shadow-sm mb-3">
+@php
+    // Closed by default; open when coming back from a change to one of its areas or positions
+    $whOpen = (int) request('wh') === $warehouse->id
+        || (request('area') && $warehouse->areas->contains('id', (int) request('area')));
+@endphp
+<div class="card border-0 shadow-sm mb-3 wh-card">
     <div class="card-header bg-white border-bottom d-flex align-items-center justify-content-between py-3">
-        <div>
+        <div class="wh-toggle d-flex align-items-center flex-grow-1 {{ $whOpen ? '' : 'collapsed' }}" role="button"
+             data-bs-toggle="collapse" data-bs-target="#wh-body-{{ $warehouse->id }}"
+             aria-expanded="{{ $whOpen ? 'true' : 'false' }}" data-wh="{{ $warehouse->id }}">
+            <i class="bi bi-chevron-right wh-chevron me-2 text-muted"></i>
             <span class="fw-bold fs-5">{{ $warehouse->name }}</span>
             <span class="badge bg-secondary ms-2">{{ $warehouse->code }}</span>
+            <span class="badge bg-light text-dark border ms-2">{{ $warehouse->areas->count() }} {{ $warehouse->areas->count() === 1 ? 'area' : 'aree' }}</span>
             @if(!$warehouse->active)
                 <span class="badge bg-warning text-dark ms-1">Disattivato</span>
             @endif
@@ -51,6 +67,7 @@
             </form>
         </div>
     </div>
+    <div class="collapse wh-body {{ $whOpen ? 'show' : '' }}" id="wh-body-{{ $warehouse->id }}" data-wh="{{ $warehouse->id }}">
     <div class="card-body p-0">
         @if($warehouse->areas->count())
         @if($warehouse->areas->count() >= 12)
@@ -171,6 +188,7 @@
             </a>.
         </p>
         @endif
+    </div>
     </div>
 </div>
 @empty
@@ -355,8 +373,35 @@
 </div>
 @endsection
 
+@section('extra-styles')
+        .wh-toggle { cursor: pointer; user-select: none; }
+        .wh-chevron { transition: transform .2s; }
+        .wh-toggle:not(.collapsed) .wh-chevron { transform: rotate(90deg); }
+@endsection
+
 @section('scripts')
 <script>
+// Warehouses closed by default; the ones opened are remembered on this browser
+(function () {
+    const KEY = 'inventario-admin-open-warehouses';
+    let open = [];
+    try { open = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+    const save = () => localStorage.setItem(KEY, JSON.stringify(open));
+    document.querySelectorAll('.wh-body').forEach(function (body) {
+        const id = body.dataset.wh;
+        if (open.includes(id) && !body.classList.contains('show')) {
+            body.classList.add('show');
+            const t = document.querySelector('.wh-toggle[data-wh="' + id + '"]');
+            if (t) { t.classList.remove('collapsed'); t.setAttribute('aria-expanded', 'true'); }
+        }
+        body.addEventListener('shown.bs.collapse', e => { if (e.target === body && !open.includes(id)) { open.push(id); save(); } });
+        body.addEventListener('hidden.bs.collapse', e => { if (e.target === body) { open = open.filter(x => x !== id); save(); } });
+    });
+    const all = (show) => document.querySelectorAll('.wh-body').forEach(b => bootstrap.Collapse.getOrCreateInstance(b, { toggle: false })[show ? 'show' : 'hide']());
+    document.getElementById('wh-expand-all')?.addEventListener('click', () => all(true));
+    document.getElementById('wh-collapse-all')?.addEventListener('click', () => all(false));
+})();
+
 document.querySelectorAll('.btn-add-area').forEach(function(btn) {
     btn.addEventListener('click', function(e) {
         e.preventDefault();

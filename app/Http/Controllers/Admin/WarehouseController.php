@@ -181,7 +181,7 @@ class WarehouseController extends Controller
             'active'                => $request->boolean('active', true),
         ]);
 
-        return redirect()->route('admin.warehouses.index')
+        return redirect()->route('admin.warehouses.index', ['wh' => $warehouse->id])
             ->with('success', 'Area creata con successo.');
     }
 
@@ -202,7 +202,7 @@ class WarehouseController extends Controller
             'active'                => $request->boolean('active'),
         ]);
 
-        return redirect()->route('admin.warehouses.index')
+        return redirect()->route('admin.warehouses.index', ['wh' => $warehouse->id])
             ->with('success', 'Area aggiornata con successo.');
     }
 
@@ -210,7 +210,7 @@ class WarehouseController extends Controller
     {
         abort_if($area->warehouse_id !== $warehouse->id, 404);
         $area->delete();
-        return redirect()->route('admin.warehouses.index')
+        return redirect()->route('admin.warehouses.index', ['wh' => $warehouse->id])
             ->with('success', 'Area eliminata con successo.');
     }
 

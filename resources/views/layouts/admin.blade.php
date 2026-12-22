@@ -58,6 +58,10 @@
             z-index: 1049;
         }
         #sidebar-backdrop.show { display: block; }
+        /* The sidebar stays in place while the page scrolls */
+        @media (min-width: 769px) {
+            #sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-shrink: 0; align-self: flex-start; }
+        }
         @media (max-width: 768px) {
             #sidebar { display: none; }
             #sidebar.show { display: block; position: fixed; z-index: 1050; top: 0; left: 0; height: 100vh; overflow-y: auto; }
