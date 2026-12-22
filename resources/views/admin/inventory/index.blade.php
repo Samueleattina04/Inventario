@@ -60,7 +60,7 @@
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label fw-semibold small">Magazzino</label>
-                <select name="warehouse_id" class="form-select">
+                <select name="warehouse_id" id="filterWarehouse" class="form-select">
                     <option value="">Tutti</option>
                     @foreach($warehouses as $w)
                         <option value="{{ $w->id }}" {{ request('warehouse_id') == $w->id ? 'selected' : '' }}>{{ $w->name }}</option>
@@ -69,10 +69,12 @@
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label fw-semibold small">Area</label>
-                <select name="area_id" class="form-select">
+                <select name="area_id" id="filterArea" class="form-select">
                     <option value="">Tutte</option>
                     @foreach($areas as $a)
-                        <option value="{{ $a->id }}" {{ request('area_id') == $a->id ? 'selected' : '' }}>{{ $a->name }}</option>
+                        <option value="{{ $a->id }}" data-warehouse="{{ $a->warehouse_id }}" data-name="{{ $a->name }}"
+                                data-full="{{ $a->name }} ({{ $warehouses->firstWhere('id', $a->warehouse_id)?->name }})"
+                                {{ request('area_id') == $a->id ? 'selected' : '' }}>{{ $a->name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -228,3 +230,26 @@
 </div>
 @endsection
 
+@section('scripts')
+<script>
+// Area filter: only the areas of the chosen warehouse (all of them, with their warehouse, when none is chosen)
+(function () {
+    const wh = document.getElementById('filterWarehouse');
+    const area = document.getElementById('filterArea');
+    if (!wh || !area) return;
+    const options = Array.from(area.querySelectorAll('option[data-warehouse]'));
+    function refresh() {
+        const id = wh.value;
+        options.forEach(o => {
+            const show = !id || o.dataset.warehouse === id;
+            o.hidden = !show;
+            o.disabled = !show;
+            o.textContent = id ? o.dataset.name : o.dataset.full;
+        });
+        if (area.selectedOptions[0] && area.selectedOptions[0].disabled) area.value = '';
+    }
+    wh.addEventListener('change', refresh);
+    refresh();
+})();
+</script>
+@endsection

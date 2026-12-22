@@ -26,7 +26,7 @@ class InventoryController extends Controller
 
         $records    = $query->paginate(30)->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
-        $areas      = Area::orderBy('name')->get();
+        $areas      = Area::orderBy('name')->get()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $operators  = $this->operatorsForFilter();
         $ums        = InventoryRecord::whereNotNull('um')->where('um', '!=', '')->distinct()->orderBy('um')->pluck('um');
 
@@ -206,7 +206,7 @@ class InventoryController extends Controller
             ->paginate(30)
             ->withQueryString();
         $warehouses = Warehouse::orderBy('name')->get();
-        $areas      = Area::orderBy('name')->get();
+        $areas      = Area::orderBy('name')->get()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
         $operators  = $this->operatorsForFilter();
 
         return view('admin.inventory.hidden', compact('records', 'warehouses', 'areas', 'operators'));
