@@ -61,11 +61,12 @@ class ScanController extends Controller
                 ->firstOrFail();
         }
 
-        // A position with sides (left / centre / right) needs one of them
+        // A position with sides (left / centre / right), or an area without positions that has sides, needs one of them
         $side = null;
-        if ($position && $position->sideList()) {
+        $sides = ($position ?? $area)?->sideList() ?? [];
+        if ($sides) {
             $side = strtoupper((string) $request->input('side'));
-            if (! in_array($side, $position->sideList(), true)) {
+            if (! in_array($side, $sides, true)) {
                 return back()->withErrors(['side' => 'Seleziona il lato.'])->withInput();
             }
         }
@@ -77,7 +78,7 @@ class ScanController extends Controller
             'position_id'    => $position?->id,
             'side'           => $side,
             // Shown as "Area › Postazione › Lato" on the operator screens
-            'area_name'      => $area ? $area->name . ($position ? ' › ' . $position->name . ($side ? ' › ' . $side : '') : '') : '',
+            'area_name'      => implode(' › ', array_filter([$area?->name, $position?->name, $side])),
         ]);
 
         return redirect()->route('scan');
@@ -92,12 +93,11 @@ class ScanController extends Controller
             return redirect()->route('location')
                 ->withErrors(['position_id' => 'Quest\'area ora ha delle postazioni: seleziona la postazione in cui ti trovi.']);
         }
-        $positionId = session('position_id');
-        if ($positionId && ! session('side')) {
-            $position = Position::find($positionId);
-            if ($position && $position->sideList()) {
+        if ($areaId && ! session('side')) {
+            $owner = session('position_id') ? Position::find(session('position_id')) : Area::find($areaId);
+            if ($owner && $owner->sideList()) {
                 return redirect()->route('location')
-                    ->withErrors(['side' => 'Questa postazione ora ha i lati: seleziona il lato in cui ti trovi.']);
+                    ->withErrors(['side' => 'Ora c\'è da scegliere anche il lato: seleziona il lato in cui ti trovi.']);
             }
         }
         return null;
@@ -123,9 +123,10 @@ class ScanController extends Controller
             ->map(fn($w) => [
                 'id'    => $w->id,
                 'name'  => $w->name,
-                'areas' => $w->activeAreas->map(fn($a) => [
+                'areas' => $w->activeAreas->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($a) => [
                     'id'        => $a->id,
                     'name'      => $a->name,
+                    'sides'     => $a->sideList(),
                     'positions' => $a->activePositions->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values(),
                 ])->values(),
             ])->values();
@@ -276,7 +277,7 @@ class ScanController extends Controller
             'warehouse_id' => session('warehouse_id'),
             'area_id'      => session('area_id'),
             'position_id'  => session('position_id'),
-            'side'         => session('position_id') ? (session('side') ?: null) : null,
+            'side'         => session('area_id') ? (session('side') ?: null) : null,
             'article_code' => $request->article_code,
             'description'  => $request->description,
             'um'           => $request->um,

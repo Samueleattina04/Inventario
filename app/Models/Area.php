@@ -6,7 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class Area extends Model
 {
-    protected $fillable = ['warehouse_id', 'name', 'code', 'has_weight_calculator', 'active'];
+    protected $fillable = ['warehouse_id', 'name', 'code', 'sides', 'has_weight_calculator', 'active'];
+
+    /**
+     * Sides the operator chooses from (see Position::SIDES), e.g. ['SX', 'CN', 'DX'].
+     * Used only when the area has no active positions: otherwise the sides of the chosen position apply.
+     */
+    public function sideList(): array
+    {
+        return $this->sides ? explode(',', $this->sides) : [];
+    }
 
     protected function casts(): array
     {

@@ -122,14 +122,16 @@ class InventoryController extends Controller
         if (! $request->filled('area_id')) {
             $request->merge(['position_id' => null]);
         }
-        // Side only for positions that have sides; a side the record already had is kept even if removed later
+        // Side of the position, or of the area when no position; a side the record already had is kept even if removed later
         $position = $request->filled('position_id') ? \App\Models\Position::find($request->position_id) : null;
+        $owner = $position ?? ($request->filled('area_id') ? \App\Models\Area::find($request->area_id) : null);
         $side = strtoupper(trim((string) $request->input('side'))) ?: null;
-        if (! $position) {
+        $sameAsRecord = (int) $request->input('area_id') === (int) $record->area_id
+            && (int) $request->input('position_id') === (int) $record->position_id && $side === $record->side;
+        if (! $owner) {
             $side = null;
-        } elseif ($side && ! in_array($side, $position->sideList(), true)
-            && ! ($side === $record->side && (int) $position->id === (int) $record->position_id)) {
-            return back()->withErrors(['side' => "Lato {$side} non previsto per la postazione {$position->name}."])->withInput();
+        } elseif ($side && ! in_array($side, $owner->sideList(), true) && ! $sameAsRecord) {
+            return back()->withErrors(['side' => "Lato {$side} non previsto per {$owner->name}."])->withInput();
         }
         $request->merge(['side' => $side]);
 

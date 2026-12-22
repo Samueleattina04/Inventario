@@ -26,11 +26,11 @@ class WarehouseImportService
     public const HEADERS = [
         'Magazzino', 'Codice magazzino', 'Codice Esolver', 'Magazzino attivo',
         'Area', 'Codice area', 'Area attiva',
-        'Postazione', 'Codice postazione', 'Postazione attiva', 'Lati postazione',
+        'Postazione', 'Codice postazione', 'Postazione attiva', 'Lati postazione', 'Lati area',
     ];
 
     private const WAREHOUSE_LABELS = ['name' => 'Nome', 'mag_code' => 'Codice Esolver', 'active' => 'Attivo'];
-    private const AREA_LABELS      = ['name' => 'Nome', 'active' => 'Attiva'];
+    private const AREA_LABELS      = ['name' => 'Nome', 'active' => 'Attiva', 'sides' => 'Lati'];
     private const POSITION_LABELS  = ['name' => 'Nome', 'active' => 'Attiva', 'sides' => 'Lati'];
 
     // ---------------------------------------------------------------- export
@@ -59,7 +59,7 @@ class WarehouseImportService
                         $wh->name, $wh->code, $wh->mag_code ?? '', $yn($wh->active),
                         $area?->name ?? '', $area?->code ?? '', $area ? $yn($area->active) : '',
                         $position?->name ?? '', $position?->code ?? '', $position ? $yn($position->active) : '',
-                        $position?->sides ?? '',
+                        $position?->sides ?? '', $area?->sides ?? '',
                     ];
                     foreach ($values as $i => $value) {
                         // As text, so codes like "01" keep their leading zero
@@ -71,18 +71,19 @@ class WarehouseImportService
         }
 
         $last = $row - 1;
-        $sheet->getStyle("A2:K" . max($last, 2))->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
-        $sheet->getStyle('A1:K1')->applyFromArray([
+        $sheet->getStyle("A2:L" . max($last, 2))->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+        $sheet->getStyle('A1:L1')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1A2E4A']],
         ]);
         $sheet->getStyle('E1:G1')->getFill()->getStartColor()->setRGB('0D6EFD');
         $sheet->getStyle('H1:K1')->getFill()->getStartColor()->setRGB('198754');
-        foreach (range('A', 'K') as $col) {
+        $sheet->getStyle('L1')->getFill()->getStartColor()->setRGB('0D6EFD');
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter("A1:K{$last}");
+        $sheet->setAutoFilter("A1:L{$last}");
 
         return $spreadsheet;
     }
@@ -132,7 +133,7 @@ class WarehouseImportService
                 continue; // header
             }
 
-            [$whName, $whCode, $magCode, $whActive, $areaName, $areaCode, $areaActive, $posName, $posCode, $posActive, $posSides] =
+            [$whName, $whCode, $magCode, $whActive, $areaName, $areaCode, $areaActive, $posName, $posCode, $posActive, $posSides, $areaSides] =
                 array_map(fn($h) => $cell($row, $h), self::HEADERS);
             $whCode   = strtoupper($whCode);
             $areaCode = strtoupper($areaCode);
@@ -189,6 +190,7 @@ class WarehouseImportService
             $areaData = [
                 'name'   => $areaName,
                 'active' => $this->parseBool($areaActive, $line, 'Area attiva', $errors),
+                'sides'  => $this->parseSides($areaSides, $line, $errors, 'Lati area'),
             ];
             if (! isset($fileAreas[$whCode][$areaKey])) {
                 $fileAreas[$whCode][$areaKey] = ['code' => $areaCode ?: null, 'model' => $areaModel?->id, 'data' => $areaData, 'line' => $line];
@@ -223,7 +225,7 @@ class WarehouseImportService
                 'code'  => $posCode ?: null,
                 'model' => $posModel?->id,
                 'data'  => ['name' => $posName, 'active' => $this->parseBool($posActive, $line, 'Postazione attiva', $errors),
-                            'sides' => $this->parseSides($posSides, $line, $errors)],
+                            'sides' => $this->parseSides($posSides, $line, $errors, 'Lati postazione')],
                 'line'  => $line,
             ];
         }
@@ -291,11 +293,16 @@ class WarehouseImportService
                         $errors[] = "Riga {$areaEntry['line']}: la nuova area {$areaCode} non ha un nome.";
                         continue;
                     }
-                    $changes[] = $base + ['type' => 'create_area', 'before' => null,
-                        'after' => ['name' => $data['name'], 'active' => $data['active'] ?? true]];
+                    $after = ['name' => $data['name'], 'active' => $data['active'] ?? true];
+                    if ($data['sides'] !== null && $data['sides'] !== '') {
+                        $after['sides'] = $data['sides'];
+                    }
+                    $changes[] = $base + ['type' => 'create_area', 'before' => null, 'after' => $after];
                 } else {
-                    $before = ['name' => $area->name, 'active' => (bool) $area->active];
-                    $after  = ['name' => $data['name'] !== '' ? $data['name'] : $area->name, 'active' => $data['active'] ?? $before['active']];
+                    $before = ['name' => $area->name, 'active' => (bool) $area->active, 'sides' => $area->sides ?: null];
+                    $after  = ['name' => $data['name'] !== '' ? $data['name'] : $area->name, 'active' => $data['active'] ?? $before['active'],
+                               // Empty cell: sides unchanged; "NO": sides removed
+                               'sides' => $data['sides'] === null ? $before['sides'] : ($data['sides'] ?: null)];
                     if ($diff = $this->diff($before, $after, self::AREA_LABELS)) {
                         $changes[] = $base + ['type' => 'update_area', 'before' => $before, 'after' => $after, 'fields' => $diff];
                     } else {
@@ -485,7 +492,7 @@ class WarehouseImportService
     }
 
     /** "SX,CN,DX" cell → normalized sides; empty → null (unchanged); "NO" → '' (no sides) */
-    private function parseSides(string $value, int $line, array &$errors): ?string
+    private function parseSides(string $value, int $line, array &$errors, string $column): ?string
     {
         $v = trim($value);
         if ($v === '') {
@@ -495,7 +502,7 @@ class WarehouseImportService
             return '';
         }
         if ($bad = Position::invalidSides($v)) {
-            $errors[] = "Riga {$line}: lato \"" . implode(', ', $bad) . "\" non valido in \"Lati postazione\" (usa SX, CN, DX).";
+            $errors[] = "Riga {$line}: lato \"" . implode(', ', $bad) . "\" non valido in \"{$column}\" (usa SX, CN, DX).";
         }
         // Only invalid values: leave the sides as they are
         return Position::normalizeSides($v) ?? ($bad ? null : '');

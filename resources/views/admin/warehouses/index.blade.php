@@ -60,13 +60,17 @@
         @endif
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light"><tr>
-                <th>Area</th><th>Codice</th><th>Stato</th><th>Postazioni</th><th class="text-end">Azioni</th>
+                <th>Area</th><th>Codice</th><th>Lati</th><th>Stato</th><th>Postazioni</th><th class="text-end">Azioni</th>
             </tr></thead>
             <tbody>
                 @foreach($warehouse->areas as $area)
                 <tr class="area-row" data-search="{{ mb_strtolower($area->name . ' ' . $area->code . ' ' . $area->positions->pluck('name')->implode(' ')) }}">
                     <td class="fw-semibold">{{ $area->name }}</td>
                     <td><code>{{ $area->code }}</code></td>
+                    <td>
+                        @foreach($area->sideList() as $s)<span class="badge bg-info text-dark me-1">{{ $s }}</span>@endforeach
+                        @if(! $area->sides)<span class="text-muted small">—</span>@endif
+                    </td>
                     <td>
                         @if($area->active)
                             <span class="badge bg-success">Attiva</span>
@@ -85,7 +89,7 @@
                                 data-area-id="{{ $area->id }}"
                                 data-area-name="{{ $area->name }}"
                                 data-area-code="{{ $area->code }}"
-                                data-area-active="{{ $area->active ? '1' : '0' }}"
+                                data-area-active="{{ $area->active ? '1' : '0' }}" data-area-sides="{{ $area->sides }}"
                                 data-update-url="{{ route('admin.warehouses.areas.update', [$warehouse, $area]) }}">
                             <i class="bi bi-pencil"></i>
                         </button>
@@ -97,7 +101,7 @@
                     </td>
                 </tr>
                 <tr class="collapse positions-row {{ (int) request('area') === $area->id ? 'show' : '' }}" id="positions-{{ $area->id }}" data-area-row>
-                    <td colspan="5" class="bg-light ps-4">
+                    <td colspan="6" class="bg-light ps-4">
                         <div class="small fw-semibold mb-2"><i class="bi bi-grid-3x3-gap me-1"></i>Postazioni di {{ $area->name }}</div>
                         @if($area->positions->count())
                         <table class="table table-sm table-bordered bg-white mb-2">
@@ -196,7 +200,7 @@
                                 Se il codice di un'area o di una postazione è vuoto, vengono riconosciute dal <strong>nome</strong>; se non esistono, il codice viene assegnato in automatico.</li>
                             <li>Le colonne <strong>Postazione</strong> (scaffale, fila…) sono facoltative: una riga per postazione, con magazzino e area ripetuti.</li>
                             <li>Le colonne Sì/No accettano <code>SI</code> o <code>NO</code>. Una cella vuota lascia il valore attuale.</li>
-                            <li>La colonna <strong>Lati postazione</strong> (facoltativa) indica i lati tra cui l'operatore sceglie, es. <code>SX,CN,DX</code>; <code>NO</code> li toglie.</li>
+                            <li>Le colonne <strong>Lati postazione</strong> e <strong>Lati area</strong> (facoltative) indicano i lati tra cui l'operatore sceglie, es. <code>SX,CN,DX</code>; <code>NO</code> li toglie. I lati dell'area valgono se l'area non ha postazioni.</li>
                             <li>Quello che non c'è nel file <strong>non viene eliminato</strong>.</li>
                         </ul>
                         Prima di salvare vedrai l'elenco delle modifiche e potrai escluderne alcune.
@@ -233,6 +237,18 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
                         <input type="text" name="code" class="form-control" required placeholder="Es. A1, SN..." style="text-transform:uppercase">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Lati</label>
+                        <div>
+                            @foreach(\App\Models\Position::SIDES as $s => $label)
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input add-area-side" type="checkbox" name="sides[]" value="{{ $s }}" id="add-area-side-{{ $s }}">
+                                    <label class="form-check-label" for="add-area-side-{{ $s }}">{{ $s }} — {{ $label }}</label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="form-text">Se spunti dei lati, l'operatore dovrà scegliere anche il lato (vale se l'area non ha postazioni).</div>
                     </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="add-active" checked>
@@ -312,6 +328,18 @@
                         <label class="form-label fw-semibold">Codice <span class="text-danger">*</span></label>
                         <input type="text" name="code" id="edit-area-code" class="form-control" required style="text-transform:uppercase">
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Lati</label>
+                        <div>
+                            @foreach(\App\Models\Position::SIDES as $s => $label)
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input edit-area-side" type="checkbox" name="sides[]" value="{{ $s }}" id="edit-area-side-{{ $s }}">
+                                    <label class="form-check-label" for="edit-area-side-{{ $s }}">{{ $s }} — {{ $label }}</label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="form-text">Se spunti dei lati, l'operatore dovrà scegliere anche il lato (vale se l'area non ha postazioni).</div>
+                    </div>
                     <div class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" name="active" value="1" id="edit-active">
                         <label class="form-check-label" for="edit-active">Area attiva</label>
@@ -337,6 +365,7 @@ document.querySelectorAll('.btn-add-area').forEach(function(btn) {
         document.querySelector('#form-add-area input[name="name"]').value = '';
         document.querySelector('#form-add-area input[name="code"]').value = '';
         document.getElementById('add-active').checked = true;
+        document.querySelectorAll('.add-area-side').forEach(cb => cb.checked = false);
         new bootstrap.Modal(document.getElementById('modal-add-area')).show();
     });
 });
@@ -347,6 +376,8 @@ document.querySelectorAll('.btn-edit-area').forEach(function(btn) {
         document.getElementById('edit-area-name').value = this.dataset.areaName;
         document.getElementById('edit-area-code').value = this.dataset.areaCode;
         document.getElementById('edit-active').checked = this.dataset.areaActive === '1';
+        const sides = (this.dataset.areaSides || '').split(',');
+        document.querySelectorAll('.edit-area-side').forEach(cb => cb.checked = sides.includes(cb.value));
         new bootstrap.Modal(document.getElementById('modal-edit-area')).show();
     });
 });

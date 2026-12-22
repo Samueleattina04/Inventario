@@ -287,6 +287,7 @@ updateAreas();
 const areaPositions = @json($warehouses->flatMap(fn($wh) => $wh->activeAreas)->mapWithKeys(fn($a) => [
     $a->id => $a->activePositions->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values()
 ]));
+const areaSides   = @json($warehouses->flatMap(fn($wh) => $wh->activeAreas)->mapWithKeys(fn($a) => [$a->id => $a->sideList()]));
 const SIDE_LABELS = @json(\App\Models\Position::SIDES);
 const sideSelect  = document.getElementById('edit-side');
 const sideWrap    = document.getElementById('edit-side-wrap');
@@ -314,13 +315,20 @@ function updatePositions() {
     positionWrap.style.display = list.length ? '' : 'none';
     updateSides();
 }
-// Side menu only for positions with sides (the record's side stays listed even if removed from the position)
+// Side menu for positions with sides, or areas with sides when no position is chosen
+// (the record's side stays listed even if removed later)
 function updateSides() {
     const areaId = parseInt(areaSelect.value);
-    const p = (areaPositions[areaId] || []).find(x => String(x.id) === positionSelect.value)
-        || (currentPosition && String(currentPosition.id) === positionSelect.value ? { sides: @json($record->position?->sideList() ?? []) } : null);
-    const sides = (p && p.sides ? p.sides : []).slice();
-    if (currentSide && String(positionSelect.value) === String(@json($record->position_id)) && !sides.includes(currentSide)) sides.push(currentSide);
+    let sides;
+    if (positionSelect.value) {
+        const p = (areaPositions[areaId] || []).find(x => String(x.id) === positionSelect.value)
+            || (currentPosition && String(currentPosition.id) === positionSelect.value ? { sides: @json($record->position?->sideList() ?? []) } : null);
+        sides = (p && p.sides ? p.sides : []).slice();
+    } else {
+        sides = (areaSides[areaId] || []).slice();
+    }
+    const sameAsRecord = String(areaSelect.value) === String(@json($record->area_id)) && String(positionSelect.value || '') === String(@json($record->position_id) ?? '');
+    if (currentSide && sameAsRecord && !sides.includes(currentSide)) sides.push(currentSide);
     sideSelect.innerHTML = '<option value="">— Nessun lato —</option>'
         + sides.map(s => `<option value="${s}">${s} — ${SIDE_LABELS[s] || s}</option>`).join('');
     if (sides.includes(currentSide)) sideSelect.value = currentSide;

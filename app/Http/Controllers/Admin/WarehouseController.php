@@ -26,10 +26,16 @@ class WarehouseController extends Controller
 
         $warehouses = Warehouse::with([
                 'areas' => fn($q) => $q->orderBy('name'),
-                'areas.positions' => fn($q) => $q->orderByRaw('LENGTH(name)')->orderBy('name'),
+                'areas.positions' => fn($q) => $q->orderBy('name'),
             ])
             ->orderBy('name')
             ->get();
+        // Natural order: 1-A, 2-A … 10-A
+        $natural = fn($items) => $items->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        foreach ($warehouses as $wh) {
+            $wh->setRelation('areas', $natural($wh->areas));
+            $wh->areas->each(fn($a) => $a->setRelation('positions', $natural($a->positions)));
+        }
         return view('admin.warehouses.index', compact('warehouses', 'importPreview'));
     }
 
@@ -171,6 +177,7 @@ class WarehouseController extends Controller
         $warehouse->areas()->create([
             'name'                  => $request->name,
             'code'                  => strtoupper($request->code),
+            'sides'                 => Position::normalizeSides($request->input('sides', [])),
             'active'                => $request->boolean('active', true),
         ]);
 
@@ -191,6 +198,7 @@ class WarehouseController extends Controller
         $area->update([
             'name'                  => $request->name,
             'code'                  => strtoupper($request->code),
+            'sides'                 => Position::normalizeSides($request->input('sides', [])),
             'active'                => $request->boolean('active'),
         ]);
 

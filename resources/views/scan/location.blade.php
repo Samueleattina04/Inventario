@@ -37,8 +37,8 @@
                             @foreach($warehouses as $warehouse)
                                 <option
                                     value="{{ $warehouse->id }}"
-                                    data-areas="{{ json_encode($warehouse->activeAreas->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code, 'positions' => $a->activePositions->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values()])->values()) }}"
-                                    {{ old('warehouse_id', $errors->has('position_id') ? session('warehouse_id') : '') == $warehouse->id ? 'selected' : '' }}
+                                    data-areas="{{ json_encode($warehouse->activeAreas->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($a) => ['id' => $a->id, 'name' => $a->name, 'code' => $a->code, 'sides' => $a->sideList(), 'positions' => $a->activePositions->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn($p) => ['id' => $p->id, 'name' => $p->name, 'sides' => $p->sideList()])->values()])->values()) }}"
+                                    {{ old('warehouse_id', $errors->hasAny(['position_id', 'side']) ? session('warehouse_id') : '') == $warehouse->id ? 'selected' : '' }}
                                 >
                                     {{ $warehouse->name }} ({{ $warehouse->code }})
                                 </option>
@@ -142,7 +142,7 @@ const FILTER_FROM     = 12; // show the search box for lists at least this long
 
 let areas = [];               // areas of the chosen warehouse
 let warehouseHasAreas = false;
-let oldAreaId     = '{{ old('area_id', $errors->has('position_id') ? session('area_id') : '') }}';
+let oldAreaId     = '{{ old('area_id', $errors->hasAny(['position_id', 'side']) ? session('area_id') : '') }}';
 let oldPositionId = '{{ old('position_id', $errors->has('side') ? session('position_id') : '') }}';
 let oldSide       = '{{ old('side') }}';
 const sideSelect  = document.getElementById('side');
@@ -161,9 +161,18 @@ function currentPosition() {
     const a = currentArea();
     return a && a.positions ? (a.positions.find(p => String(p.id) === positionSelect.value) || null) : null;
 }
+// Sides of the chosen position, or of the area when it has no positions
+function currentSides() {
+    const a = currentArea();
+    if (!a) return [];
+    if (a.positions && a.positions.length) {
+        const p = currentPosition();
+        return p && p.sides ? p.sides : [];
+    }
+    return a.sides || [];
+}
 function positionNeedsSide() {
-    const p = currentPosition();
-    return !!(p && p.sides && p.sides.length);
+    return currentSides().length > 0;
 }
 function refreshSubmit() {
     submitBtn.disabled = (warehouseHasAreas && !areaSelect.value) || (areaNeedsPosition() && !positionSelect.value)
@@ -172,8 +181,7 @@ function refreshSubmit() {
 // Only positions with sides (left / centre / right) show the "Lato" menu
 function updateSides() {
     sideAlert.classList.add('d-none');
-    const p = currentPosition();
-    const sides = p && p.sides ? p.sides : [];
+    const sides = currentSides();
     const keep = sideSelect.value || oldSide;
     oldSide = '';
     sideSection.classList.toggle('d-none', !sides.length);

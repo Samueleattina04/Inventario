@@ -162,7 +162,7 @@ class OfflineController extends Controller
         }
         // Side of the position (SX / CN / DX) as chosen on the phone. A record is never refused for it:
         // the sides may have changed after the phone loaded the page.
-        $side = $position && ! empty($item['side']) ? strtoupper((string) $item['side']) : null;
+        $side = ($position || $area) && ! empty($item['side']) ? strtoupper((string) $item['side']) : null;
         if ($side !== null && ! array_key_exists($side, Position::SIDES)) {
             $side = null;
         }

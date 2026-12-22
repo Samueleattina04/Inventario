@@ -69,18 +69,11 @@ class InventoryRecord extends Model
         return $this->belongsTo(Position::class);
     }
 
-    /** Area name, followed by the position and its side when there are (e.g. "Fondo Capannone › 1-A › DX") */
+    /** Area name, followed by the position and the side when there are (e.g. "Fondo Capannone › Scaffale A1", "1-A › DX") */
     public function getAreaLabelAttribute(): string
     {
-        $area = $this->area?->name ?? '';
-        $position = $this->position?->name;
-        if (! $position) {
-            return $area;
-        }
-        if ($this->side) {
-            $position .= ' › ' . $this->side;
-        }
-        return $area !== '' ? $area . ' › ' . $position : $position;
+        $parts = array_filter([$this->area?->name, $this->position?->name, $this->side], fn($v) => $v !== null && $v !== '');
+        return implode(' › ', $parts);
     }
 
     public function getDbSourceLabelAttribute(): string
