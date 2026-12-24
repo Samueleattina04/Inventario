@@ -23,18 +23,24 @@ class MoveInventoryRecords extends Command
         {--inventario= : Nome (o id) dell\'inventario}
         {--da= : Nome (o codice) del magazzino di partenza}
         {--a= : Nome (o codice) del magazzino di arrivo}
-        {--aree= : Nomi delle aree, separati da virgola (stesso nome nei due magazzini)}
+        {--aree= : Aree di partenza, separate da virgola (senza --area-arrivo: area con lo stesso nome nel magazzino di arrivo; omesso con --area-arrivo: tutte)}
+        {--area-arrivo= : Area del magazzino di arrivo in cui mettere tutte le registrazioni}
+        {--operatori= : Solo le registrazioni di questi operatori (nomi separati da virgola)}
         {--conferma : Esegue lo spostamento (senza: solo anteprima)}';
 
-    protected $description = 'Sposta le registrazioni di un inventario da aree di un magazzino alle aree con lo stesso nome di un altro magazzino';
+    protected $description = 'Sposta le registrazioni di un inventario da un magazzino a un altro (per area e/o per operatore)';
 
     public function handle(): int
     {
-        foreach (['inventario', 'da', 'a', 'aree'] as $opt) {
+        foreach (['inventario', 'da', 'a'] as $opt) {
             if (blank($this->option($opt))) {
                 $this->error("Manca --{$opt}.");
                 return self::FAILURE;
             }
+        }
+        if (blank($this->option('aree')) && blank($this->option('area-arrivo'))) {
+            $this->error('Indica --aree oppure --area-arrivo.');
+            return self::FAILURE;
         }
 
         $inventory = $this->findInventory($this->option('inventario'));
@@ -43,37 +49,75 @@ class MoveInventoryRecords extends Command
         if (! $inventory || ! $from || ! $to) {
             return self::FAILURE;
         }
-        if ($from->id === $to->id) {
-            $this->error('Il magazzino di partenza e quello di arrivo sono lo stesso.');
-            return self::FAILURE;
-        }
 
         $this->info("Inventario: {$inventory->name} (#{$inventory->id})");
         $this->info("Da: {$from->name} ({$from->code})  ->  A: {$to->name} ({$to->code})");
         $this->newLine();
 
-        // Source area → target area with the same name; positions by name
-        $plan = [];
         $problems = [];
-        foreach (array_filter(array_map('trim', explode(',', $this->option('aree')))) as $areaName) {
-            $src = $this->areaByName($from, $areaName);
-            $dst = $this->areaByName($to, $areaName);
-            if (! $src) {
-                $problems[] = "Area \"{$areaName}\" non trovata in {$from->name}.";
-                continue;
-            }
-            if (! $dst) {
-                $problems[] = "Area \"{$areaName}\" non trovata in {$to->name}: creala prima (stesso nome).";
-                continue;
-            }
-            $records = InventoryRecord::withoutGlobalScope('inventory')
-                ->where('inventory_id', $inventory->id)
-                ->where('warehouse_id', $from->id)
-                ->where('area_id', $src->id)
-                ->with('position')
-                ->orderBy('id')
-                ->get();
 
+        // Operators (by full name or username)
+        $users = null;
+        if (filled($this->option('operatori'))) {
+            $all = User::withTrashed()->get();
+            $users = collect();
+            foreach (array_filter(array_map('trim', explode(',', $this->option('operatori')))) as $name) {
+                $match = $all->filter(fn($u) => self::key($u->name) === self::key($name) || self::key($u->username) === self::key($name));
+                if ($match->count() !== 1) {
+                    $problems[] = "Operatore \"{$name}\" " . ($match->isEmpty() ? 'non trovato.' : 'ambiguo: ' . $match->map(fn($u) => "{$u->name} ({$u->username})")->implode(', '));
+                    continue;
+                }
+                $users->push($match->first());
+            }
+        }
+
+        // Single target area, if given
+        $fixedDst = null;
+        if (filled($this->option('area-arrivo'))) {
+            $fixedDst = $this->areaByName($to, $this->option('area-arrivo'));
+            if (! $fixedDst) {
+                $problems[] = "Area \"{$this->option('area-arrivo')}\" non trovata in {$to->name}: creala prima.";
+            }
+        }
+
+        // Source areas: the listed ones, or (with --area-arrivo) every record of the warehouse
+        $sourceAreaIds = null;
+        if (filled($this->option('aree'))) {
+            $sourceAreaIds = [];
+            foreach (array_filter(array_map('trim', explode(',', $this->option('aree')))) as $areaName) {
+                $src = $this->areaByName($from, $areaName);
+                if (! $src) {
+                    $problems[] = "Area \"{$areaName}\" non trovata in {$from->name}.";
+                    continue;
+                }
+                $sourceAreaIds[] = $src->id;
+            }
+        }
+
+        $query = InventoryRecord::withoutGlobalScope('inventory')
+            ->where('inventory_id', $inventory->id)
+            ->where('warehouse_id', $from->id)
+            ->with(['position', 'area', 'user'])
+            ->orderBy('id');
+        if ($sourceAreaIds !== null) {
+            $query->whereIn('area_id', $sourceAreaIds ?: [0]);
+        }
+        $inScope = $query->get();
+        $selected = $users ? $inScope->whereIn('user_id', $users->pluck('id')->all())->values() : $inScope;
+
+        // Group by source area, find the target area and positions
+        $plan = [];
+        foreach ($selected->groupBy(fn($r) => (string) $r->area_id) as $areaId => $records) {
+            $src = $records->first()->area;
+            $areaName = $src?->name ?? '(nessuna area)';
+            $dst = $fixedDst ?? ($src ? $this->areaByName($to, $src->name) : null);
+            if (! $dst) {
+                if (! $fixedDst && filled($this->option('area-arrivo'))) {
+                    continue; // already reported
+                }
+                $problems[] = "Area \"{$areaName}\" non trovata in {$to->name}: creala prima (stesso nome) o usa --area-arrivo.";
+                continue;
+            }
             $positionMap = [];
             foreach ($records->pluck('position')->filter()->unique('id') as $pos) {
                 $target = Position::where('area_id', $dst->id)->get()
@@ -81,7 +125,7 @@ class MoveInventoryRecords extends Command
                 if ($target) {
                     $positionMap[$pos->id] = $target;
                 } else {
-                    $problems[] = "Postazione \"{$pos->name}\" dell'area {$areaName} non trovata in {$to->name}: creala prima (stesso nome).";
+                    $problems[] = "Postazione \"{$pos->name}\" (area {$areaName}) non trovata nell'area {$dst->name} di {$to->name}: creala prima (stesso nome).";
                 }
             }
             $plan[] = compact('areaName', 'src', 'dst', 'records', 'positionMap');
@@ -89,10 +133,18 @@ class MoveInventoryRecords extends Command
 
         $rows = [];
         foreach ($plan as $p) {
-            $rows[] = [$p['areaName'], "{$p['src']->code} -> {$p['dst']->code}", $p['records']->count(),
-                $p['records']->whereNotNull('position_id')->count()];
+            $rows[] = [$p['areaName'] . ' -> ' . $p['dst']->name, ($p['src']?->code ?? '-') . ' -> ' . $p['dst']->code,
+                $p['records']->count(), $p['records']->whereNotNull('position_id')->count()];
         }
-        $this->table(['Area', 'Codice area', 'Registrazioni', 'di cui con postazione'], $rows);
+        $this->table(['Area (partenza -> arrivo)', 'Codice area', 'Registrazioni', 'di cui con postazione'], $rows);
+        if ($users) {
+            $this->table(['Operatore', 'Registrazioni'], $users->map(fn($u) => [$u->name, $selected->where('user_id', $u->id)->count()])->all());
+            $others = $inScope->whereNotIn('user_id', $users->pluck('id')->all());
+            if ($others->isNotEmpty()) {
+                $this->line("Restano in {$from->name} " . $others->count() . ' registrazioni di altri operatori: '
+                    . $others->groupBy('user_id')->map(fn($g) => ($g->first()->user?->name ?? '?') . ' (' . $g->count() . ')')->implode(', '));
+            }
+        }
         $total = collect($plan)->sum(fn($p) => $p['records']->count());
 
         if ($problems) {
@@ -115,13 +167,14 @@ class MoveInventoryRecords extends Command
         }
 
         $userId = User::where('role', 'admin')->orderBy('id')->value('id');
-        DB::transaction(function () use ($plan, $from, $to, $inventory, $userId) {
+        $batch = now()->format('YmdHis');
+        DB::transaction(function () use ($plan, $from, $to, $inventory, $userId, $batch) {
             foreach ($plan as $p) {
                 foreach ($p['records'] as $record) {
                     $newPosition = $record->position_id ? $p['positionMap'][$record->position_id] : null;
                     $old = [
                         'warehouse_id' => $record->warehouse_id, 'area_id' => $record->area_id, 'position_id' => $record->position_id,
-                        'warehouse_name' => $from->name, 'area_name' => $p['src']->name, 'position_name' => $record->position?->name,
+                        'warehouse_name' => $from->name, 'area_name' => $p['src']?->name, 'position_name' => $record->position?->name,
                     ];
                     $record->update([
                         'warehouse_id' => $to->id,
@@ -139,6 +192,7 @@ class MoveInventoryRecords extends Command
                             'new_values'   => [
                                 'warehouse_id' => $to->id, 'area_id' => $p['dst']->id, 'position_id' => $newPosition?->id,
                                 'warehouse_name' => $to->name, 'area_name' => $p['dst']->name, 'position_name' => $newPosition?->name,
+                                'batch' => $batch,
                             ],
                             'description'  => "Spostamento registrazione #{$record->id} articolo {$record->article_code} da {$from->name} a {$to->name}",
                         ]);
@@ -148,7 +202,7 @@ class MoveInventoryRecords extends Command
         });
 
         $this->newLine();
-        $this->info("Fatto: {$total} registrazioni spostate in {$to->name}.");
+        $this->info("Fatto: {$total} registrazioni spostate in {$to->name}. (Per annullare: php artisan inventario:annulla-spostamento)");
         return self::SUCCESS;
     }
 
