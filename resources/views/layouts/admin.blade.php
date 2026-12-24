@@ -144,13 +144,15 @@
                 </a>
             </li>
             @endif
-            @if(auth()->user()->isAdmin())
+            @if(auth()->user()->isSuperAdmin())
             <li class="nav-item">
                 <a class="nav-link {{ request()->routeIs('admin.activity_log.*') ? 'active' : '' }}"
                    href="{{ route('admin.activity_log.index') }}">
                     <i class="bi bi-clock-history me-2"></i>Log Attività
                 </a>
             </li>
+            @endif
+            @if(auth()->user()->isAdmin())
             <li class="nav-item">
                 <a class="nav-link {{ request()->routeIs('admin.offline.*') ? 'active' : '' }}"
                    href="{{ route('admin.offline.index') }}">

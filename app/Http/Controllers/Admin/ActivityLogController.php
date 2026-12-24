@@ -12,6 +12,9 @@ class ActivityLogController extends Controller
 {
     public function index(Request $request)
     {
+        // Only the main "admin" user, not every user with the admin role
+        abort_unless($request->user()?->isSuperAdmin(), 403, 'Accesso negato.');
+
         $query = ActivityLog::with(['user', 'inventoryRecord.user'])->orderByDesc('created_at');
 
         if ($request->filled('user_id')) {
