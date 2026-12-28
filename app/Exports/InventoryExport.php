@@ -7,11 +7,50 @@ use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithProperties;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class InventoryExport implements FromQuery, WithHeadings, WithMapping, WithStyles, WithProperties
+class InventoryExport extends DefaultValueBinder implements FromQuery, WithHeadings, WithMapping, WithStyles, WithProperties, WithCustomValueBinder, WithColumnFormatting
 {
+    /**
+     * Columns written as text: lots like "18122026" or "30113000000000" and codes must not become numbers
+     * (Excel would show 3,0113E+13 or drop leading zeros).
+     */
+    private const TEXT_COLUMNS = ['Operatore', 'Magazzino', 'Area', 'Postazione', 'Lato', 'Codice Articolo', 'Codice Esolver',
+        'Descrizione', 'UM', 'Lotto', 'Lotto Esolver', 'DB Provenienza', 'Note'];
+
+    /** @return string[] column letters of TEXT_COLUMNS */
+    private function textColumnLetters(): array
+    {
+        static $letters = null;
+        return $letters ??= array_values(array_map(
+            fn($i) => Coordinate::stringFromColumnIndex($i + 1),
+            array_keys(array_intersect($this->headings(), self::TEXT_COLUMNS))
+        ));
+    }
+
+    public function bindValue(Cell $cell, $value): bool
+    {
+        if ($cell->getRow() > 1 && in_array($cell->getColumn(), $this->textColumnLetters(), true)) {
+            $cell->setValueExplicit((string) ($value ?? ''), DataType::TYPE_STRING);
+            return true;
+        }
+        return parent::bindValue($cell, $value);
+    }
+
+    public function columnFormats(): array
+    {
+        // Text format too, so the cells stay text when edited in Excel
+        return array_fill_keys($this->textColumnLetters(), NumberFormat::FORMAT_TEXT);
+    }
+
     public function properties(): array
     {
         return ['creator' => 'Samuele Attinà', 'company' => 'Inventario — creata e sviluppata da Samuele Attinà'];
