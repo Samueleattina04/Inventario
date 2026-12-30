@@ -20,7 +20,9 @@ class FindInventoryRecords extends Command
         {--al= : Al giorno compreso (es. 29/12/2026)}
         {--lotti= : Lotti o parti di lotto, separati da virgola (es. 35226284,33926280)}
         {--buchi= : Mostra le pause di almeno N minuti tra una registrazione e la successiva di ogni operatore}
-        {--csv= : Salva l\'elenco completo anche in questo file CSV}';
+        {--ricevute-dal= : Solo le registrazioni arrivate al server da questo giorno ma fatte nei giorni prima (es. 30/12/2026)}
+        {--csv= : Salva l\'elenco completo anche in questo file CSV}
+        {--excel= : Salva l\'elenco completo in questo file Excel (es. C:\\inventario\\ricerca.xlsx)}';
 
     protected $description = 'Cerca registrazioni in tutti gli inventari (anche nascoste) e le eliminazioni, senza modificare niente';
 
@@ -40,7 +42,8 @@ class FindInventoryRecords extends Command
             }
         }
         $lots = array_filter(array_map('trim', explode(',', (string) $this->option('lotti'))));
-        if ($users->isEmpty() && ! $lots && ! $this->option('buchi')) {
+        $receivedFrom = $this->option('ricevute-dal') ? $this->day($this->option('ricevute-dal'))?->startOfDay() : null;
+        if ($users->isEmpty() && ! $lots && ! $this->option('buchi') && ! $receivedFrom) {
             $this->error('Indica almeno --operatori, --lotti o --buchi.');
             return self::FAILURE;
         }
@@ -65,6 +68,10 @@ class FindInventoryRecords extends Command
                     $q->orWhere('lot', 'like', "%{$lot}%")->orWhere('esolver_lot', 'like', "%{$lot}%");
                 }
             });
+        }
+        if ($receivedFrom) {
+            // Sent late from the phone: received from that day, scanned before it
+            $query->where('updated_at', '>=', $receivedFrom)->where('created_at', '<', $receivedFrom);
         }
         $records = $query->get();
 
@@ -161,6 +168,11 @@ class FindInventoryRecords extends Command
             ])->all());
         }
 
+        if ($excel = $this->option('excel')) {
+            $this->writeExcel($records, $excel);
+            $this->info("Excel salvato in {$excel}");
+        }
+
         if ($csv = $this->option('csv')) {
             $fh = fopen($csv, 'w');
             fwrite($fh, "\xEF\xBB\xBF");
@@ -173,6 +185,43 @@ class FindInventoryRecords extends Command
             $this->info("Elenco salvato in {$csv}");
         }
         return self::SUCCESS;
+    }
+
+    private function writeExcel($records, string $path): void
+    {
+        $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $book->getActiveSheet();
+        $sheet->setTitle('Registrazioni');
+        $headers = ['ID', 'Inventario', 'Operatore', 'Scansione', 'Ricevuta', 'Magazzino', 'Area', 'Postazione', 'Lato',
+            'Codice Articolo', 'Descrizione', 'UM', 'Lotto', 'Lotto Esolver', 'Quantità', 'Nascosta', 'Da offline', 'Note'];
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->getStyle('A1:R1')->getFont()->setBold(true);
+        $row = 2;
+        foreach ($records as $r) {
+            $values = [
+                $r->id, $r->inventory?->name, $r->user?->username,
+                $r->created_at?->format('d/m/Y H:i:s'), $r->updated_at?->format('d/m/Y H:i:s'),
+                $r->warehouse?->name, $r->area?->name, $r->position?->name, $r->side,
+                $r->article_code, $r->description, $r->um, $r->lot, $r->esolver_lot,
+                (float) $r->quantity, $r->hidden ? 'SI' : 'NO', $r->saved_offline ? 'SI' : 'NO', $r->notes,
+            ];
+            foreach ($values as $col => $value) {
+                $cell = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col + 1) . $row;
+                if (is_int($value) || is_float($value)) {
+                    $sheet->setCellValue($cell, $value);
+                } else {
+                    // Lots and codes stay text (no 7451-35226284 turned into a date or number)
+                    $sheet->setCellValueExplicit($cell, (string) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
+            }
+            $row++;
+        }
+        foreach (range(1, count($headers)) as $col) {
+            $sheet->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col))->setAutoSize(true);
+        }
+        $sheet->setAutoFilter('A1:R' . max(1, $row - 1));
+        $sheet->freezePane('A2');
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
     }
 
     private function day(string $value): ?Carbon
