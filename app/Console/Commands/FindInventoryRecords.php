@@ -19,6 +19,7 @@ class FindInventoryRecords extends Command
         {--dal= : Dal giorno (es. 23/12/2026)}
         {--al= : Al giorno compreso (es. 29/12/2026)}
         {--lotti= : Lotti o parti di lotto, separati da virgola (es. 35226284,33926280)}
+        {--buchi= : Mostra le pause di almeno N minuti tra una registrazione e la successiva di ogni operatore}
         {--csv= : Salva l\'elenco completo anche in questo file CSV}';
 
     protected $description = 'Cerca registrazioni in tutti gli inventari (anche nascoste) e le eliminazioni, senza modificare niente';
@@ -39,8 +40,8 @@ class FindInventoryRecords extends Command
             }
         }
         $lots = array_filter(array_map('trim', explode(',', (string) $this->option('lotti'))));
-        if ($users->isEmpty() && ! $lots) {
-            $this->error('Indica almeno --operatori o --lotti.');
+        if ($users->isEmpty() && ! $lots && ! $this->option('buchi')) {
+            $this->error('Indica almeno --operatori, --lotti o --buchi.');
             return self::FAILURE;
         }
         $from = $this->option('dal') ? $this->day($this->option('dal'))?->startOfDay() : null;
@@ -96,6 +97,51 @@ class FindInventoryRecords extends Command
                 ])->all());
         } else {
             $this->line('Elenco dettagliato non mostrato (troppe righe): usa --lotti, oppure --csv=C:\\inventario\\ricerca.csv');
+        }
+
+        // Pauses in each operator's work: where records may be missing
+        if ($gap = (int) $this->option('buchi')) {
+            $rows = [];
+            foreach ($records->groupBy(fn($r) => $r->user_id . '|' . $r->created_at?->format('Y-m-d')) as $group) {
+                $prev = null;
+                foreach ($group->sortBy('created_at') as $r) {
+                    if ($prev && $prev->created_at->diffInMinutes($r->created_at) >= $gap) {
+                        $rows[] = [
+                            $r->user?->username, $r->created_at->format('d/m/Y'),
+                            $prev->created_at->format('H:i') . '-' . $r->created_at->format('H:i'),
+                            (int) $prev->created_at->diffInMinutes($r->created_at) . ' min',
+                            ($prev->warehouse?->code ?? '?') . ' ' . ($prev->area?->name ?? '') . ' > ' . ($r->warehouse?->code ?? '?') . ' ' . ($r->area?->name ?? ''),
+                        ];
+                    }
+                    $prev = $r;
+                }
+            }
+            $this->newLine();
+            $this->info("Pause di almeno {$gap} minuti tra due registrazioni dello stesso operatore: " . count($rows));
+            if ($rows) {
+                $this->table(['Operatore', 'Giorno', 'Dalle-alle', 'Durata', 'Magazzino/area prima-dopo'], $rows);
+            }
+        }
+
+        // Records the server confirmed (activity log) that are no longer in the database
+        $saved = ActivityLog::withoutGlobalScope('inventory')->where('action', 'scan_save')
+            ->when($users->isNotEmpty(), fn($q) => $q->whereIn('user_id', $users->pluck('id')))
+            ->when($from, fn($q) => $q->where('created_at', '>=', $from))
+            ->when($lots, fn($q) => $q->where(function ($q) use ($lots) {
+                foreach ($lots as $lot) {
+                    $q->orWhere('description', 'like', "%{$lot}%");
+                }
+            }))
+            ->get(['id', 'user_id', 'subject_id', 'description', 'created_at']);
+        $existing = InventoryRecord::withoutGlobalScope('inventory')
+            ->whereIn('id', $saved->pluck('subject_id')->filter()->unique())->pluck('id')->flip();
+        $gone = $saved->filter(fn($l) => ! isset($existing[$l->subject_id]));
+        $this->newLine();
+        $this->info('Salvataggi confermati dal server nel log: ' . $saved->count() . ' — di questi non più presenti: ' . $gone->count());
+        if ($gone->isNotEmpty()) {
+            $this->table(['Ricevuta', 'Operatore', 'ID', 'Cosa'], $gone->map(fn($l) => [
+                $l->created_at?->format('d/m/Y H:i'), User::withTrashed()->find($l->user_id)?->username, $l->subject_id, $l->description,
+            ])->all());
         }
 
         // Deletions in the activity log
