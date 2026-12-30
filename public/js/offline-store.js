@@ -19,6 +19,9 @@
     let dataLoading = false;
     let syncPromise = null;
     let syncAgain = false;
+    let syncStarted = 0;
+    let syncRun = 0;
+    const SYNC_STUCK_AFTER = 150000;   // a send still running after this is considered lost
     let lastSyncError = null;     // why the last send failed: shown by "Invia ora"
     const listeners = [];
 
@@ -32,17 +35,24 @@
         return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
     }
 
+    /**
+     * fetch with a time limit that covers the whole answer, body included: when the WiFi drops
+     * while the answer is arriving (or iOS suspends the page) the body could wait forever and
+     * keep the send blocked until the page is reloaded.
+     */
     async function request(url, opts = {}, timeout = 10000) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeout);
         try {
-            return await fetch(url, Object.assign({
+            const resp = await fetch(url, Object.assign({
                 credentials: 'same-origin',
                 cache: 'no-store',
                 signal: ctrl.signal,
             }, opts, {
                 headers: Object.assign({ 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, opts.headers || {}),
             }));
+            const body = await resp.text();
+            return new Response(body, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
         } finally {
             clearTimeout(timer);
         }
@@ -179,10 +189,13 @@
 
     /** Send the waiting records (records with an error wait for the operator). Resolves to the results by uuid. */
     function sync() {
-        if (syncPromise) {
+        if (syncPromise && Date.now() - syncStarted < SYNC_STUCK_AFTER) {
             syncAgain = true;
             return syncPromise;
         }
+        // (a stuck send is left behind: a record sent twice is saved once, thanks to its uuid)
+        const run = ++syncRun;
+        syncStarted = Date.now();
         syncPromise = (async () => {
             const done = {};
             try {
@@ -242,7 +255,7 @@
                 } while (syncAgain);
                 return done;
             } finally {
-                syncPromise = null;
+                if (run === syncRun) syncPromise = null;
             }
         })();
         return syncPromise;

@@ -408,7 +408,7 @@
 <script src="/js/jsQR.js"></script>
 <script src="/js/qr-photo.js?v=3"></script>
 <script src="/js/offline-lookup.js?v=3"></script>
-<script src="/js/offline-store.js?v=2"></script>
+<script src="/js/offline-store.js?v=3"></script>
 <script>
 const USER_ID   = {{ (int) auth()->id() }};
 const TREE      = @json($tree);
