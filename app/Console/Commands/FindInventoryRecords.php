@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\ActivityLog;
+use App\Models\InventoryRecord;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Console\Command;
+
+/**
+ * Read-only search of records across every inventory (hidden ones included), plus the deletions
+ * in the activity log: to find records an operator says were sent but cannot be seen.
+ */
+class FindInventoryRecords extends Command
+{
+    protected $signature = 'inventario:cerca-registrazioni
+        {--operatori= : Nomi utente o nomi, separati da virgola}
+        {--dal= : Dal giorno (es. 23/12/2026)}
+        {--al= : Al giorno compreso (es. 29/12/2026)}
+        {--lotti= : Lotti o parti di lotto, separati da virgola (es. 35226284,33926280)}
+        {--csv= : Salva l\'elenco completo anche in questo file CSV}';
+
+    protected $description = 'Cerca registrazioni in tutti gli inventari (anche nascoste) e le eliminazioni, senza modificare niente';
+
+    public function handle(): int
+    {
+        $users = collect();
+        if (filled($this->option('operatori'))) {
+            $all = User::withTrashed()->get();
+            foreach (array_filter(array_map('trim', explode(',', $this->option('operatori')))) as $name) {
+                $key = mb_strtolower($name);
+                $match = $all->filter(fn($u) => mb_strtolower($u->username) === $key || mb_strtolower($u->name) === $key);
+                if ($match->isEmpty()) {
+                    $this->warn("Operatore \"{$name}\" non trovato: lo salto.");
+                    continue;
+                }
+                $users = $users->merge($match);
+            }
+        }
+        $lots = array_filter(array_map('trim', explode(',', (string) $this->option('lotti'))));
+        if ($users->isEmpty() && ! $lots) {
+            $this->error('Indica almeno --operatori o --lotti.');
+            return self::FAILURE;
+        }
+        $from = $this->option('dal') ? $this->day($this->option('dal'))?->startOfDay() : null;
+        $to   = $this->option('al') ? $this->day($this->option('al'))?->endOfDay() : null;
+
+        $query = InventoryRecord::withoutGlobalScope('inventory')
+            ->with(['user' => fn($q) => $q->withTrashed(), 'warehouse', 'area', 'position', 'inventory'])
+            ->orderBy('created_at');
+        if ($users->isNotEmpty()) {
+            $query->whereIn('user_id', $users->pluck('id'));
+        }
+        if ($from) {
+            $query->where(fn($q) => $q->where('created_at', '>=', $from)->orWhere('updated_at', '>=', $from));
+        }
+        if ($to) {
+            $query->where('created_at', '<=', $to);
+        }
+        if ($lots) {
+            $query->where(function ($q) use ($lots) {
+                foreach ($lots as $lot) {
+                    $q->orWhere('lot', 'like', "%{$lot}%")->orWhere('esolver_lot', 'like', "%{$lot}%");
+                }
+            });
+        }
+        $records = $query->get();
+
+        $this->info('Registrazioni trovate: ' . $records->count() . ' (tutti gli inventari, nascoste comprese)');
+
+        // Summary: where they are
+        $this->table(['Inventario', 'Operatore', 'Giorno', 'Magazzino', 'Area', 'Visibili', 'Nascoste', 'Da offline'],
+            $records->groupBy(fn($r) => implode('|', [$r->inventory_id, $r->user_id, $r->created_at?->format('Y-m-d'), $r->warehouse_id, $r->area_id]))
+                ->map(function ($g) {
+                    $r = $g->first();
+                    return [
+                        $r->inventory?->name ?? "#{$r->inventory_id}",
+                        $r->user?->username ?? '?',
+                        $r->created_at?->format('d/m/Y'),
+                        $r->warehouse?->name ?? '?',
+                        $r->area?->name ?? '-',
+                        $g->where('hidden', false)->count(),
+                        $g->where('hidden', true)->count(),
+                        $g->where('saved_offline', true)->count(),
+                    ];
+                })->values()->all());
+
+        if ($lots || $records->count() <= 60) {
+            $this->table(['ID', 'Inventario', 'Operatore', 'Scansione', 'Ricevuta', 'Magazzino / Area', 'Articolo', 'Lotto', 'Q.tà', 'Nasc.'],
+                $records->map(fn($r) => [
+                    $r->id, $r->inventory?->name ?? "#{$r->inventory_id}", $r->user?->username,
+                    $r->created_at?->format('d/m H:i'), $r->updated_at?->format('d/m H:i'),
+                    ($r->warehouse?->name ?? '?') . ' / ' . $r->area_label, $r->article_code,
+                    $r->lot, $r->quantity, $r->hidden ? 'SI' : '',
+                ])->all());
+        } else {
+            $this->line('Elenco dettagliato non mostrato (troppe righe): usa --lotti, oppure --csv=C:\\inventario\\ricerca.csv');
+        }
+
+        // Deletions in the activity log
+        $deletions = ActivityLog::withoutGlobalScope('inventory')->where('action', 'admin_delete')
+            ->when($from, fn($q) => $q->where('created_at', '>=', $from))
+            ->when($lots, fn($q) => $q->where(function ($q) use ($lots) {
+                foreach ($lots as $lot) {
+                    $q->orWhere('description', 'like', "%{$lot}%");
+                }
+            }))
+            ->orderBy('id')->get();
+        $this->newLine();
+        $this->info('Eliminazioni nel log' . ($from ? ' dal ' . $from->format('d/m/Y') : '') . ': ' . $deletions->count());
+        if ($deletions->isNotEmpty()) {
+            $this->table(['Quando', 'Chi', 'Cosa'], $deletions->map(fn($l) => [
+                $l->created_at?->format('d/m/Y H:i'), User::withTrashed()->find($l->user_id)?->username, $l->description,
+            ])->all());
+        }
+
+        if ($csv = $this->option('csv')) {
+            $fh = fopen($csv, 'w');
+            fwrite($fh, "\xEF\xBB\xBF");
+            fputcsv($fh, ['ID', 'Inventario', 'Operatore', 'Scansione', 'Ricevuta', 'Magazzino', 'Area', 'Articolo', 'Descrizione', 'Lotto', 'Quantita', 'Nascosta', 'Offline'], ';');
+            foreach ($records as $r) {
+                fputcsv($fh, [$r->id, $r->inventory?->name, $r->user?->username, $r->created_at?->format('d/m/Y H:i'), $r->updated_at?->format('d/m/Y H:i'),
+                    $r->warehouse?->name, $r->area_label, $r->article_code, $r->description, $r->lot, $r->quantity, $r->hidden ? 'SI' : 'NO', $r->saved_offline ? 'SI' : 'NO'], ';');
+            }
+            fclose($fh);
+            $this->info("Elenco salvato in {$csv}");
+        }
+        return self::SUCCESS;
+    }
+
+    private function day(string $value): ?Carbon
+    {
+        foreach (['d/m/Y', 'Y-m-d', 'd-m-Y'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, trim($value), config('app.timezone'));
+            } catch (\Throwable) {
+            }
+        }
+        $this->error("Data \"{$value}\" non valida (usa es. 23/12/2026).");
+        return null;
+    }
+}
