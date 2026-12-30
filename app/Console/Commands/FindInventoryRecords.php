@@ -71,7 +71,10 @@ class FindInventoryRecords extends Command
         }
         if ($receivedFrom) {
             // Sent late from the phone: received from that day, scanned before it
-            $query->where('updated_at', '>=', $receivedFrom)->where('created_at', '<', $receivedFrom);
+            // (the save in the activity log, not updated_at: an edit or a hide made later must not count)
+            $query->whereIn('id', ActivityLog::withoutGlobalScope('inventory')->where('action', 'scan_save')
+                    ->where('created_at', '>=', $receivedFrom)->select('subject_id'))
+                ->where('created_at', '<', $receivedFrom);
         }
         $records = $query->get();
 
