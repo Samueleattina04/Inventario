@@ -131,7 +131,7 @@ class ArticleLookupService
             $esolverLot = $cleanLot;
         }
 
-        Log::info('QR lookup', ['raw' => $scanned, 'cod_gestionale' => $codGestionale, 'esolver_lot' => $esolverLot]);
+        Log::info('QR lookup', ['raw' => $scanned, 'cod_gestionale' => $codGestionale, 'esolver_lot' => $esolverLot, 'user' => auth()->user()?->username]);
 
         // 1. Esolver: cerca lotto + CodArt esatto, o lotto univoco
         [$esolverCodArt, $lotCodArts] = $this->lookupEsolverLot($esolverLot, $codGestionale);
@@ -211,7 +211,7 @@ class ArticleLookupService
             } catch (Throwable) {}
         }
 
-        Log::info('OmniTrack QR lookup', ['raw' => $scanned, 'lot' => $lot, 'expiry' => $expiryDate]);
+        Log::info('OmniTrack QR lookup', ['raw' => $scanned, 'lot' => $lot, 'expiry' => $expiryDate, 'user' => auth()->user()?->username]);
 
         [$id, $type] = $this->parseLot($lot);
 
